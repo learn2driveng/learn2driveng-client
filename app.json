@@ -13,9 +13,7 @@
     },
     "android": {
       "googleServicesFile": "./google-services.json",
-      "permissions": [
-        "android.permission.CAMERA"
-      ],
+      "permissions": ["android.permission.CAMERA"],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -23,7 +21,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.learn2drive.ng"
+      "package": "com.learn2drive.ng",
+      "versionCode": 1
     },
     "web": {
       "bundler": "metro",
@@ -65,7 +64,7 @@
       [
         "@react-native-google-signin/google-signin",
         {
-          "iosUrlScheme": "com.googleusercontent.apps.184228687578-0396525e7llg78ebhkv665996cfk6ib8"
+          "iosUrlScheme": "com.googleusercontent.apps.874761947747-ulvfhn35lm5jgdt55dlbt863fnrfj8ff"
         }
       ],
       "expo-web-browser",
