@@ -1,16 +1,16 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Image,
   Pressable,
   Text,
-  TextInput,
   View,
 } from "react-native";
 
+import { FormField } from "@/components/common/form-field";
 import {
   DashboardPageHeader,
   DashboardScreen,
@@ -19,7 +19,9 @@ import {
 import { useToast } from "@/components/common/toast";
 import { fontFamily } from "@/constants/fonts";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
 import { createSchoolVehicle } from "@/lib/api";
+import { requiredText, type FieldErrors } from "@/lib/forms/field-errors";
 import { formatTransmissionLabel } from "@/lib/school/format";
 import { vehicleToSchoolVehicle } from "@/lib/school/map-api";
 import { parseVehicleDisplayName } from "@/lib/school/vehicle-input";
@@ -28,6 +30,30 @@ import { useSchoolOperationsStore } from "@/store/school-operations.store";
 import type { ApiError, VehicleTransmissionType } from "@/types";
 
 const transmissionOptions: VehicleTransmissionType[] = ["automatic", "manual"];
+
+type VehicleField = "name" | "plateNumber";
+
+function validateNewVehicle(values: {
+  name: string;
+  plateNumber: string;
+}): FieldErrors<VehicleField> {
+  const errors: FieldErrors<VehicleField> = {};
+  const nameError = requiredText(
+    values.name,
+    "Enter the vehicle name.",
+    2,
+    "Enter a vehicle name with at least 2 characters.",
+  );
+  if (nameError) errors.name = nameError;
+  const plateError = requiredText(
+    values.plateNumber,
+    "Enter the plate number.",
+    4,
+    "Enter a plate number with at least 4 characters.",
+  );
+  if (plateError) errors.plateNumber = plateError;
+  return errors;
+}
 
 export default function NewSchoolVehicleScreen() {
   const router = useRouter();
@@ -49,14 +75,14 @@ export default function NewSchoolVehicleScreen() {
     useState<VehicleTransmissionType>("automatic");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation(validateNewVehicle);
 
-  const canAddVehicle = useMemo(
-    () => name.trim().length >= 2 && plateNumber.trim().length >= 4 && true,
-    [name, plateNumber],
-  );
+  const currentValues = { name, plateNumber };
 
   const saveVehicle = async () => {
-    if (!canAddVehicle || isSubmitting) return;
+    if (isSubmitting) return;
+    if (!applyValidation(currentValues)) return;
 
     setSubmitError(null);
     setIsSubmitting(true);
@@ -219,59 +245,39 @@ export default function NewSchoolVehicleScreen() {
             </View>
           </View>
         </View>
-        {[
-          {
-            label: "Vehicle name",
-            value: name,
-            onChangeText: setName,
-            placeholder: "e.g. Toyota Corolla",
-          },
-          {
-            label: "Plate number",
-            value: plateNumber,
-            onChangeText: setPlateNumber,
-            placeholder: "e.g. ABJ-000-AAA",
-          },
-          {
-            label: "Colour",
-            value: color,
-            onChangeText: setColor,
-            placeholder: "e.g. Silver",
-          },
-        ].map((field) => (
-          <View key={field.label}>
-            <Text
-              className="mb-2 text-[11px] uppercase tracking-[1.4px]"
-              style={{
-                color: colors.textSubtle,
-                fontFamily: fontFamily.figtreeBold,
-              }}
-            >
-              {field.label}
-            </Text>
-            <TextInput
-              accessibilityLabel={field.label}
-              autoCapitalize={
-                field.label === "Plate number" ? "characters" : "words"
-              }
-              onChangeText={(value) =>
-                field.onChangeText(
-                  field.label === "Plate number" ? value.toUpperCase() : value,
-                )
-              }
-              placeholder={field.placeholder}
-              placeholderTextColor={colors.textFaint}
-              value={field.value}
-              className="h-14 rounded-2xl border px-4 text-[15px]"
-              style={{
-                backgroundColor: colors.background,
-                borderColor: colors.border,
-                color: colors.text,
-                fontFamily: fontFamily.figtreeMedium,
-              }}
-            />
-          </View>
-        ))}
+        <FormField
+          label="Vehicle name"
+          value={name}
+          autoCapitalize="words"
+          placeholder="e.g. Toyota Corolla"
+          error={fieldErrors.name}
+          backgroundColor={colors.background}
+          onChangeText={(value) => {
+            setName(value);
+            refreshValidation({ ...currentValues, name: value });
+          }}
+        />
+        <FormField
+          label="Plate number"
+          value={plateNumber}
+          autoCapitalize="characters"
+          placeholder="e.g. ABJ-000-AAA"
+          error={fieldErrors.plateNumber}
+          backgroundColor={colors.background}
+          onChangeText={(value) => {
+            const next = value.toUpperCase();
+            setPlateNumber(next);
+            refreshValidation({ ...currentValues, plateNumber: next });
+          }}
+        />
+        <FormField
+          label="Colour"
+          value={color}
+          autoCapitalize="words"
+          placeholder="e.g. Silver"
+          backgroundColor={colors.background}
+          onChangeText={setColor}
+        />
       </View>
 
       <View className="mt-8">
@@ -323,15 +329,12 @@ export default function NewSchoolVehicleScreen() {
 
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled: !canAddVehicle || isSubmitting }}
-        disabled={!canAddVehicle || isSubmitting}
-        onPress={saveVehicle}
+        accessibilityState={{ disabled: isSubmitting }}
+        disabled={isSubmitting}
+        onPress={() => void saveVehicle()}
         className="mt-8 h-14 flex-row items-center justify-center gap-2 rounded-2xl active:opacity-80"
         style={{
-          backgroundColor:
-            canAddVehicle && !isSubmitting
-              ? colors.primary
-              : colors.surfaceStrong,
+          backgroundColor: isSubmitting ? colors.surfaceStrong : colors.primary,
         }}
       >
         {isSubmitting ? (
@@ -341,7 +344,7 @@ export default function NewSchoolVehicleScreen() {
             <Text
               className="text-[15px]"
               style={{
-                color: canAddVehicle ? colors.onPrimary : colors.textSubtle,
+                color: colors.onPrimary,
                 fontFamily: fontFamily.figtreeBold,
               }}
             >
@@ -350,7 +353,7 @@ export default function NewSchoolVehicleScreen() {
             <MaterialCommunityIcons
               name="check"
               size={20}
-              color={canAddVehicle ? colors.onPrimary : colors.textSubtle}
+              color={colors.onPrimary}
             />
           </>
         )}

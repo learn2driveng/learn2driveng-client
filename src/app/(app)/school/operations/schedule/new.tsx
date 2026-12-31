@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -10,7 +10,9 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
+import { FormFieldError } from "@/components/common/form-field-error";
 import { useToast } from "@/components/common/toast";
 import {
   DashboardPageHeader,
@@ -25,7 +27,9 @@ import {
 import { TimetableTimeField } from "@/components/dashboard/timetable-time-field";
 import { fontFamily } from "@/constants/fonts";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
 import { createRecurringTrainingSchedule } from "@/lib/api/training-sessions";
+import { requiredText, type FieldErrors } from "@/lib/forms/field-errors";
 import {
   durationBetweenTimes,
   endsNextDay,
@@ -55,6 +59,77 @@ const weekdayOptions = [
   { value: 7, label: "Sun" },
 ];
 
+type ScheduleField =
+  | "title"
+  | "weekdays"
+  | "startTime"
+  | "endTime"
+  | "startsOn"
+  | "endsOn"
+  | "capacity"
+  | "instructorId"
+  | "vehicleId"
+  | "packageIds";
+
+function validateSchedule(values: {
+  title: string;
+  weekdays: number[];
+  startTime: string;
+  endTime: string;
+  startsOn: string;
+  endsOn: string;
+  capacity: string;
+  instructorId: string | null;
+  vehicleId: string | null;
+  packageIds: string[];
+  needsVehicle: boolean;
+}): FieldErrors<ScheduleField> {
+  const errors: FieldErrors<ScheduleField> = {};
+  const titleError = requiredText(
+    values.title,
+    "Enter the timetable name.",
+    2,
+    "Enter a timetable name with at least 2 characters.",
+  );
+  if (titleError) errors.title = titleError;
+  if (values.weekdays.length === 0) {
+    errors.weekdays = "Select at least one weekday.";
+  }
+  const durationMinutes = durationBetweenTimes(values.startTime, values.endTime);
+  if (
+    durationMinutes === null ||
+    durationMinutes < 15 ||
+    durationMinutes > 480
+  ) {
+    errors.endTime = "End time must be 15 minutes to 8 hours after start time.";
+  }
+  if (!isTimetableDateKey(values.startsOn)) {
+    errors.startsOn = "Select a valid start date.";
+  }
+  if (values.endsOn) {
+    if (!isTimetableDateKey(values.endsOn)) {
+      errors.endsOn = "Select a valid end date.";
+    } else if (values.endsOn < values.startsOn) {
+      errors.endsOn = "End date must be on or after the start date.";
+    }
+  }
+  if (!values.capacity.trim()) {
+    errors.capacity = "Enter the capacity needed.";
+  } else if (!(Number(values.capacity) > 0)) {
+    errors.capacity = "Enter a capacity greater than 0.";
+  }
+  if (!values.instructorId) {
+    errors.instructorId = "Choose an instructor.";
+  }
+  if (values.needsVehicle && !values.vehicleId) {
+    errors.vehicleId = "Choose a training car.";
+  }
+  if (values.packageIds.length === 0) {
+    errors.packageIds = "Choose at least one package.";
+  }
+  return errors;
+}
+
 function Field({
   label,
   value,
@@ -62,6 +137,7 @@ function Field({
   placeholder,
   keyboardType = "default",
   icon,
+  error,
 }: {
   label: string;
   value: string;
@@ -69,6 +145,7 @@ function Field({
   placeholder: string;
   keyboardType?: "default" | "number-pad";
   icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  error?: string | null;
 }) {
   const { colors } = useAppTheme();
   return (
@@ -84,7 +161,7 @@ function Field({
         style={{
           paddingHorizontal: 16,
           backgroundColor: colors.surface,
-          borderColor: colors.border,
+          borderColor: error ? colors.error : colors.border,
         }}
       >
         <MaterialCommunityIcons
@@ -103,6 +180,7 @@ function Field({
           style={{ color: colors.text, fontFamily: fontFamily.figtreeMedium }}
         />
       </View>
+      <FormFieldError message={error} />
     </View>
   );
 }
@@ -112,14 +190,17 @@ function SelectionRow({
   label,
   detail,
   onPress,
+  error,
 }: {
   icon: keyof typeof MaterialCommunityIcons.glyphMap;
   label: string;
   detail: string;
   onPress: () => void;
+  error?: string | null;
 }) {
   const { colors } = useAppTheme();
   return (
+    <View>
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${label}: ${detail}`}
@@ -129,7 +210,7 @@ function SelectionRow({
         minHeight: 72,
         paddingHorizontal: 16,
         backgroundColor: colors.surface,
-        borderColor: colors.border,
+        borderColor: error ? colors.error : colors.border,
       }}
     >
       <View
@@ -162,6 +243,8 @@ function SelectionRow({
         color={colors.textSubtle}
       />
     </Pressable>
+    <FormFieldError message={error} />
+    </View>
   );
 }
 
@@ -205,33 +288,26 @@ export default function NewSchoolLessonScreen() {
   const durationMinutes = durationBetweenTimes(startTime, endTime);
   const validDuration =
     durationMinutes !== null && durationMinutes >= 15 && durationMinutes <= 480;
-  const canSave = useMemo(
-    () =>
-      title.trim().length >= 2 &&
-      weekdays.length > 0 &&
-      !!instructorId &&
-      packageIds.length > 0 &&
-      Number(capacity) > 0 &&
-      validDuration &&
-      (!needsVehicle || !!vehicleId) &&
-      isTimetableDateKey(startsOn) &&
-      (!endsOn || (isTimetableDateKey(endsOn) && endsOn >= startsOn)),
-    [
-      title,
-      weekdays.length,
-      instructorId,
-      packageIds.length,
-      capacity,
-      validDuration,
-      needsVehicle,
-      vehicleId,
-      startsOn,
-      endsOn,
-    ],
-  );
+  const { applyValidation, fieldErrors, hasSubmitted, refreshValidation } =
+    useSubmitValidation(validateSchedule);
+  const currentValues = {
+    title,
+    weekdays,
+    startTime,
+    endTime,
+    startsOn,
+    endsOn,
+    capacity,
+    instructorId,
+    vehicleId,
+    packageIds,
+    needsVehicle,
+  };
 
   const save = async () => {
-    if (!canSave || saving || !instructorId || durationMinutes === null) return;
+    if (saving) return;
+    if (!applyValidation(currentValues) || !instructorId || durationMinutes === null)
+      return;
     setError(null);
     setSaving(true);
     try {
@@ -334,9 +410,13 @@ export default function NewSchoolLessonScreen() {
           <Field
             label="Name"
             value={title}
-            onChangeText={setTitle}
+            onChangeText={(value) => {
+              setTitle(value);
+              refreshValidation({ ...currentValues, title: value });
+            }}
             placeholder="e.g. Morning practical lessons"
             icon="format-title"
+            error={fieldErrors.title}
           />
           <View>
             <Text
@@ -357,7 +437,13 @@ export default function NewSchoolLessonScreen() {
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}
                     accessibilityLabel={`${item.label} lesson type`}
-                    onPress={() => setSessionType(item.value)}
+                    onPress={() => {
+                      setSessionType(item.value);
+                      refreshValidation({
+                        ...currentValues,
+                        needsVehicle: item.value !== "theory",
+                      });
+                    }}
                     className="flex-row items-center gap-2 rounded-full border px-4 py-2.5"
                     style={{
                       backgroundColor: selected
@@ -404,19 +490,23 @@ export default function NewSchoolLessonScreen() {
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: selected }}
                     accessibilityLabel={item.label}
-                    onPress={() =>
-                      setWeekdays((current) =>
-                        selected
-                          ? current.filter((day) => day !== item.value)
-                          : [...current, item.value].sort(),
-                      )
-                    }
+                    onPress={() => {
+                      const next = selected
+                        ? weekdays.filter((day) => day !== item.value)
+                        : [...weekdays, item.value].sort();
+                      setWeekdays(next);
+                      refreshValidation({ ...currentValues, weekdays: next });
+                    }}
                     className="h-11 items-center justify-center rounded-full border px-4"
                     style={{
                       backgroundColor: selected
                         ? colors.verifiedSoft
                         : colors.surface,
-                      borderColor: selected ? colors.verified : colors.border,
+                      borderColor: fieldErrors.weekdays
+                        ? colors.error
+                        : selected
+                          ? colors.verified
+                          : colors.border,
                     }}
                   >
                     <Text
@@ -432,23 +522,33 @@ export default function NewSchoolLessonScreen() {
                 );
               })}
             </View>
+            <FormFieldError message={fieldErrors.weekdays} />
           </View>
           <View className="flex-row gap-3">
             <TimetableTimeField
               label="Start time"
               value={startTime}
-              onChange={setStartTime}
+              error={fieldErrors.startTime}
+              onChange={(value) => {
+                setStartTime(value);
+                refreshValidation({ ...currentValues, startTime: value });
+              }}
             />
             <TimetableTimeField
               label="End time"
               value={endTime}
-              onChange={setEndTime}
+              error={fieldErrors.endTime}
+              onChange={(value) => {
+                setEndTime(value);
+                refreshValidation({ ...currentValues, endTime: value });
+              }}
             />
           </View>
           <Text
             className="text-[12px]"
             style={{
-              color: validDuration ? colors.textMuted : colors.error,
+              color:
+                hasSubmitted && !validDuration ? colors.error : colors.textMuted,
               fontFamily: fontFamily.figtreeMedium,
             }}
           >
@@ -460,25 +560,40 @@ export default function NewSchoolLessonScreen() {
             label="Starts on"
             value={startsOn}
             minDate={schoolTodayDateKey()}
+            error={fieldErrors.startsOn}
             onChange={(date) => {
               setStartsOn(date);
-              if (endsOn && endsOn < date) setEndsOn("");
+              const nextEndsOn = endsOn && endsOn < date ? "" : endsOn;
+              if (nextEndsOn !== endsOn) setEndsOn("");
+              refreshValidation({
+                ...currentValues,
+                startsOn: date,
+                endsOn: nextEndsOn,
+              });
             }}
           />
           <TimetableDateField
             label="Ends on"
             value={endsOn}
             minDate={startsOn}
-            onChange={setEndsOn}
+            error={fieldErrors.endsOn}
+            onChange={(value) => {
+              setEndsOn(value);
+              refreshValidation({ ...currentValues, endsOn: value });
+            }}
             optional
           />
           <Field
             label="Capacity needed"
             value={capacity}
-            onChangeText={setCapacity}
+            onChangeText={(value) => {
+              setCapacity(value);
+              refreshValidation({ ...currentValues, capacity: value });
+            }}
             placeholder="1"
             keyboardType="number-pad"
             icon="account-group-outline"
+            error={fieldErrors.capacity}
           />
         </View>
       </View>
@@ -488,6 +603,7 @@ export default function NewSchoolLessonScreen() {
           icon="account-search-outline"
           label="Instructor"
           detail={selectedInstructor?.name ?? "Choose an instructor"}
+          error={fieldErrors.instructorId}
           onPress={() => {
             setPickerQuery("");
             setPicker("instructor");
@@ -502,6 +618,7 @@ export default function NewSchoolLessonScreen() {
                 ? `${selectedVehicle.name} · ${selectedVehicle.plateNumber}`
                 : "Choose a training car"
             }
+            error={fieldErrors.vehicleId}
             onPress={() => {
               setPickerQuery("");
               setPicker("vehicle");
@@ -519,6 +636,7 @@ export default function NewSchoolLessonScreen() {
               ? `${packageIds.length} package${packageIds.length === 1 ? "" : "s"} selected`
               : "Choose packages"
           }
+          error={fieldErrors.packageIds}
           onPress={() => {
             setPickerQuery("");
             setPicker("package");
@@ -564,12 +682,12 @@ export default function NewSchoolLessonScreen() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Create timetable"
-        accessibilityState={{ disabled: !canSave || saving }}
-        disabled={!canSave || saving}
+        accessibilityState={{ disabled: saving }}
+        disabled={saving}
         onPress={() => void save()}
         className="mt-8 h-14 flex-row items-center justify-center gap-2 rounded-2xl"
         style={{
-          backgroundColor: canSave ? colors.primary : colors.surfaceStrong,
+          backgroundColor: saving ? colors.surfaceStrong : colors.primary,
         }}
       >
         {saving ? (
@@ -579,12 +697,12 @@ export default function NewSchoolLessonScreen() {
             <MaterialCommunityIcons
               name="calendar-check"
               size={20}
-              color={canSave ? colors.onPrimary : colors.textSubtle}
+              color={colors.onPrimary}
             />
             <Text
               className="text-[15px]"
               style={{
-                color: canSave ? colors.onPrimary : colors.textSubtle,
+                color: colors.onPrimary,
                 fontFamily: fontFamily.figtreeBold,
               }}
             >
@@ -599,8 +717,9 @@ export default function NewSchoolLessonScreen() {
         animationType="slide"
         onRequestClose={() => setPicker(null)}
       >
-        <View
+        <KeyboardAvoidingView
           className="flex-1 justify-end"
+          behavior="padding"
           style={{ backgroundColor: "rgba(4,19,32,0.55)" }}
         >
           <View
@@ -684,6 +803,10 @@ export default function NewSchoolLessonScreen() {
                         accessibilityLabel={`${item.name}, ${item.email}`}
                         onPress={() => {
                           setInstructorId(item.id);
+                          refreshValidation({
+                            ...currentValues,
+                            instructorId: item.id,
+                          });
                           setPicker(null);
                         }}
                         className="flex-row items-center gap-3 border-b py-4"
@@ -755,6 +878,10 @@ export default function NewSchoolLessonScreen() {
                           accessibilityLabel={`${item.name}, ${item.plateNumber}`}
                           onPress={() => {
                             setVehicleId(item.id);
+                            refreshValidation({
+                              ...currentValues,
+                              vehicleId: item.id,
+                            });
                             setPicker(null);
                           }}
                           className="flex-row items-center gap-3 border-b py-4"
@@ -819,13 +946,16 @@ export default function NewSchoolLessonScreen() {
                             accessibilityRole="checkbox"
                             accessibilityState={{ checked: selected }}
                             accessibilityLabel={item.name}
-                            onPress={() =>
-                              setPackageIds((current) =>
-                                selected
-                                  ? current.filter((id) => id !== item.id)
-                                  : [...current, item.id],
-                              )
-                            }
+                            onPress={() => {
+                              const next = selected
+                                ? packageIds.filter((id) => id !== item.id)
+                                : [...packageIds, item.id];
+                              setPackageIds(next);
+                              refreshValidation({
+                                ...currentValues,
+                                packageIds: next,
+                              });
+                            }}
                             className="flex-row items-center gap-3 border-b py-4"
                             style={{ borderBottomColor: colors.border }}
                           >
@@ -906,7 +1036,7 @@ export default function NewSchoolLessonScreen() {
               </View>
             ) : null}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </DashboardScreen>
   );

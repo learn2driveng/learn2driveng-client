@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
+import { FormFieldError } from "@/components/common/form-field-error";
 import {
   DashboardEmptyState,
   DashboardPageHeader,
@@ -14,6 +15,8 @@ import {
   BookingStepIndicator,
 } from "@/features/session-booking";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
+import type { FieldErrors } from "@/lib/forms/field-errors";
 import { fetchAvailableTrainingSessions, joinTrainingSession } from "@/lib/api";
 import {
   availableSessionInstructorLabel,
@@ -123,16 +126,26 @@ export default function BookSessionScreen() {
     schoolName ?? selectedPackage?.schoolName ?? "Driving school";
   const remainingCredits = selectedPackage?.remainingSessions ?? 0;
   const isReview = step === steps.length - 1;
-  const canContinue = Boolean(selectedSession && bookingId);
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation(
+      (values: { selectedSessionId: string | null }): FieldErrors<"session"> =>
+        values.selectedSessionId
+          ? {}
+          : { session: "Choose an available lesson to continue." },
+    );
 
   const selectDate = (dateId: string) => {
     const dateGroup = groupedDates.find((group) => group.id === dateId);
     setSelectedDateId(dateId);
-    setSelectedSessionId(dateGroup?.sessions[0]?.id ?? null);
+    const nextSessionId = dateGroup?.sessions[0]?.id ?? null;
+    setSelectedSessionId(nextSessionId);
+    refreshValidation({ selectedSessionId: nextSessionId });
   };
 
   const handleConfirm = async () => {
-    if (!selectedSession || !bookingId || submitting) return;
+    if (!bookingId || submitting) return;
+    if (!applyValidation({ selectedSessionId })) return;
+    if (!selectedSession) return;
 
     setSubmitting(true);
     setError(null);
@@ -328,13 +341,19 @@ export default function BookSessionScreen() {
                             description={`${session.title} · ${availableSessionInstructorLabel(session)}`}
                             meta={`${availableSessionVehicleLabel(session)} · ${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left`}
                             selected={selectedSessionId === session.id}
-                            onPress={() => setSelectedSessionId(session.id)}
+                            onPress={() => {
+                              setSelectedSessionId(session.id);
+                              refreshValidation({
+                                selectedSessionId: session.id,
+                              });
+                            }}
                           />
                         );
                       })}
                     </View>
                   </View>
                 ) : null}
+                <FormFieldError message={fieldErrors.session} />
               </View>
             </View>
           )
@@ -427,9 +446,10 @@ export default function BookSessionScreen() {
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: !canContinue || submitting }}
-            disabled={!canContinue || submitting}
+            accessibilityState={{ disabled: submitting }}
+            disabled={submitting}
             onPress={() => {
+              if (!applyValidation({ selectedSessionId })) return;
               if (!isReview) {
                 setStep(1);
                 return;
@@ -438,9 +458,7 @@ export default function BookSessionScreen() {
             }}
             className="h-14 flex-[2] flex-row items-center justify-center gap-2 rounded-full active:opacity-80"
             style={{
-              backgroundColor: canContinue
-                ? colors.primary
-                : colors.surfaceStrong,
+              backgroundColor: colors.primary,
               opacity: submitting ? 0.8 : 1,
             }}
           >
@@ -450,16 +468,14 @@ export default function BookSessionScreen() {
               <>
                 <Text
                   className="font-figtree-bold text-[15px]"
-                  style={{
-                    color: canContinue ? colors.onPrimary : colors.textSubtle,
-                  }}
+                  style={{ color: colors.onPrimary }}
                 >
                   {isReview ? "Confirm booking" : "Continue"}
                 </Text>
                 <MaterialCommunityIcons
                   name={isReview ? "check" : "arrow-right"}
                   size={20}
-                  color={canContinue ? colors.onPrimary : colors.textSubtle}
+                  color={colors.onPrimary}
                 />
               </>
             )}

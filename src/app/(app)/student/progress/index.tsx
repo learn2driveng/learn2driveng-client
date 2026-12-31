@@ -152,16 +152,22 @@ export default function StudentProgressScreen() {
           className="flex-row border-t"
           style={{ borderColor: colors.contrastBorder }}
         >
-          <TrainingStat value={summary.drivingTime} label="Driving time" />
+          <TrainingStat
+            value={summary.drivingTime}
+            label="Driving time"
+            onPress={() => router.push("/student/progress/history")}
+          />
           <TrainingStat
             value={String(summary.completedLessons)}
             label="Attended"
             bordered
+            onPress={() => router.push("/student/progress/history")}
           />
           <TrainingStat
             value={String(summary.remainingLessons)}
             label="Remaining"
             bordered
+            onPress={() => router.push("/student/sessions")}
           />
         </View>
       </View>
@@ -304,16 +310,21 @@ function TrainingStat({
   value,
   label,
   bordered = false,
+  onPress,
 }: {
   value: string;
   label: string;
   bordered?: boolean;
+  onPress?: () => void;
 }) {
   const { colors } = useAppTheme();
 
   return (
-    <View
-      className="flex-1 items-center px-2 py-4"
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${value}`}
+      onPress={onPress}
+      className="flex-1 items-center px-2 py-4 active:opacity-70"
       style={
         bordered
           ? { borderLeftWidth: 1, borderLeftColor: colors.contrastBorder }
@@ -338,6 +349,6 @@ function TrainingStat({
       >
         {label}
       </Text>
-    </View>
+    </Pressable>
   );
 }

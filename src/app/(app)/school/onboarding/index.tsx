@@ -1,24 +1,56 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
+import { FormField } from "@/components/common/form-field";
 import { DashboardPageHeader, DashboardScreen } from "@/components/dashboard";
 import { AddressAutocompleteField } from "@/components/school/address-autocomplete-field";
 import { fontFamily } from "@/constants/fonts";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
 import { createDrivingSchool } from "@/lib/api";
 import { hydrateSchoolFromRecord } from "@/lib/school/hydrate-school-operations";
 import { isValidEmail } from "@/lib/auth/validation";
+import { requiredText, type FieldErrors } from "@/lib/forms/field-errors";
 import { useAuthStore } from "@/store/auth.store";
 import { useSchoolOperationsStore } from "@/store/school-operations.store";
 import type { AddressSuggestion, ApiError } from "@/types";
+
+type OnboardingField =
+  | "name"
+  | "email"
+  | "phone"
+  | "address"
+  | "description";
+
+function validateOnboarding(values: {
+  name: string;
+  email: string;
+  phone: string;
+  selectedAddress: AddressSuggestion | null;
+  description: string;
+}): FieldErrors<OnboardingField> {
+  const errors: FieldErrors<OnboardingField> = {};
+  const nameError = requiredText(values.name, "Enter the registered school name.");
+  if (nameError) errors.name = nameError;
+  if (!values.email.trim()) {
+    errors.email = "Enter the operations email.";
+  } else if (!isValidEmail(values.email)) {
+    errors.email = "Enter a valid email address.";
+  }
+  const phoneError = requiredText(values.phone, "Enter the school phone number.");
+  if (phoneError) errors.phone = phoneError;
+  if (!values.selectedAddress) {
+    errors.address = "Select an address suggestion to confirm its location.";
+  }
+  const descriptionError = requiredText(
+    values.description,
+    "Enter a school description.",
+  );
+  if (descriptionError) errors.description = descriptionError;
+  return errors;
+}
 
 export default function SchoolOnboardingIdentityScreen() {
   const router = useRouter();
@@ -51,48 +83,22 @@ export default function SchoolOnboardingIdentityScreen() {
   const [description, setDescription] = useState(profile.description);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [showAddressError, setShowAddressError] = useState(false);
-  const complete =
-    [name, phone, description].every((value) => value.trim()) &&
-    isValidEmail(email) &&
-    selectedAddress !== null;
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation(validateOnboarding);
 
-  const input = (
-    label: string,
-    value: string,
-    onChangeText: (value: string) => void,
-    multiline = false,
-  ) => (
-    <View>
-      <Text
-        className="mb-2 text-[10px] uppercase tracking-[1.2px]"
-        style={{ color: colors.textMuted, fontFamily: fontFamily.figtreeBold }}
-      >
-        {label}
-      </Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={onChangeText}
-        multiline={multiline}
-        className={`rounded-2xl border px-4 text-[14px] ${multiline ? "min-h-28 py-4" : "h-14"}`}
-        style={{
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-          color: colors.text,
-          fontFamily: fontFamily.figtreeMedium,
-          textAlignVertical: multiline ? "top" : "center",
-        }}
-      />
-    </View>
-  );
+  const currentValues = {
+    name,
+    email,
+    phone,
+    selectedAddress,
+    description,
+  };
 
   const continueToDocuments = async () => {
-    if (!selectedAddress) {
-      setShowAddressError(true);
-      return;
-    }
-    if (!complete || isSubmitting) return;
+    if (isSubmitting) return;
+    if (!applyValidation(currentValues)) return;
+
+    if (!selectedAddress) return;
 
     setSubmitError(null);
     setIsSubmitting(true);
@@ -188,29 +194,61 @@ export default function SchoolOnboardingIdentityScreen() {
       </Text>
 
       <View className="mt-8 gap-5">
-        {input("Registered school name", name, setName)}
-        {input("Operations email", email, setEmail)}
-        {input("Phone number", phone, setPhone)}
+        <FormField
+          label="Registered school name"
+          value={name}
+          error={fieldErrors.name}
+          onChangeText={(value) => {
+            setName(value);
+            refreshValidation({ ...currentValues, name: value });
+          }}
+        />
+        <FormField
+          label="Operations email"
+          value={email}
+          error={fieldErrors.email}
+          onChangeText={(value) => {
+            setEmail(value);
+            refreshValidation({ ...currentValues, email: value });
+          }}
+        />
+        <FormField
+          label="Phone number"
+          value={phone}
+          error={fieldErrors.phone}
+          onChangeText={(value) => {
+            setPhone(value);
+            refreshValidation({ ...currentValues, phone: value });
+          }}
+        />
         <AddressAutocompleteField
           value={address}
           selectedAddress={selectedAddress}
           onChangeText={(value) => {
             setAddress(value);
             setSelectedAddress(null);
-            setShowAddressError(false);
+            refreshValidation({ ...currentValues, selectedAddress: null });
           }}
           onSelectAddress={(selection) => {
             setAddress(selection.formattedAddress);
             setSelectedAddress(selection);
-            setShowAddressError(false);
+            refreshValidation({
+              ...currentValues,
+              selectedAddress: selection,
+            });
           }}
-          error={
-            showAddressError && !selectedAddress
-              ? "Select an address suggestion to confirm its location."
-              : null
-          }
+          error={fieldErrors.address}
         />
-        {input("School description", description, setDescription, true)}
+        <FormField
+          label="School description"
+          value={description}
+          error={fieldErrors.description}
+          multiline
+          onChangeText={(value) => {
+            setDescription(value);
+            refreshValidation({ ...currentValues, description: value });
+          }}
+        />
       </View>
 
       {submitError ? (
@@ -225,23 +263,22 @@ export default function SchoolOnboardingIdentityScreen() {
 
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled: !complete || isSubmitting }}
-        disabled={!complete || isSubmitting}
+        accessibilityState={{ disabled: isSubmitting }}
+        disabled={isSubmitting}
         onPress={() => void continueToDocuments()}
         className="mt-8 h-14 flex-row items-center justify-center gap-2 rounded-full active:opacity-80"
         style={{
-          backgroundColor:
-            complete && !isSubmitting ? colors.primary : colors.surfaceStrong,
+          backgroundColor: isSubmitting ? colors.surfaceStrong : colors.primary,
         }}
       >
         {isSubmitting ? (
-          <ActivityIndicator size="small" color={colors.textSubtle} />
+          <ActivityIndicator size="small" color={colors.onPrimary} />
         ) : (
           <>
             <Text
               className="text-[15px]"
               style={{
-                color: complete ? colors.onPrimary : colors.textSubtle,
+                color: colors.onPrimary,
                 fontFamily: fontFamily.figtreeBold,
               }}
             >
@@ -250,7 +287,7 @@ export default function SchoolOnboardingIdentityScreen() {
             <MaterialCommunityIcons
               name="arrow-right"
               size={20}
-              color={complete ? colors.onPrimary : colors.textSubtle}
+              color={colors.onPrimary}
             />
           </>
         )}

@@ -8,7 +8,7 @@ import { HeroSurface, useSurfaceStyles } from "@/components/common/surface";
 import { SchoolAvatar } from "@/components/school/school-avatar";
 import { DashboardScreen, SectionHeader } from "@/components/dashboard";
 import { fontFamily } from "@/constants/fonts";
-import { useLogout } from "@/features/auth";
+import { DeleteAccountSection, useLogout } from "@/features/auth";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { refreshApprovedSchoolOperations } from "@/lib/school/hydrate-school-operations";
 import { useSchoolOperationsStore } from "@/store/school-operations.store";
@@ -227,6 +227,7 @@ export default function SchoolMoreScreen() {
             </Text>
           </View>
         </Pressable>
+        <DeleteAccountSection />
       </View>
     </DashboardScreen>
   );

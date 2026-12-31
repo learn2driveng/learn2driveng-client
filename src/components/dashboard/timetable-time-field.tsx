@@ -2,15 +2,14 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useState } from "react";
 import {
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fontFamily } from "@/constants/fonts";
@@ -25,6 +24,7 @@ type TimetableTimeFieldProps = {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  error?: string | null;
 };
 
 type Period = "AM" | "PM";
@@ -33,6 +33,7 @@ export function TimetableTimeField({
   label,
   value,
   onChange,
+  error,
 }: TimetableTimeFieldProps) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
@@ -84,7 +85,10 @@ export function TimetableTimeField({
           accessibilityLabel={`${label}: ${value ? formatTimetableTime(value) : "Select time"}`}
           onPress={open}
           className="h-14 flex-row items-center gap-2 rounded-2xl border px-3 active:opacity-80"
-          style={{ backgroundColor: colors.surface, borderColor: colors.border }}
+          style={{
+            backgroundColor: colors.surface,
+            borderColor: error ? colors.error : colors.border,
+          }}
         >
           <MaterialCommunityIcons
             name="clock-outline"
@@ -103,6 +107,15 @@ export function TimetableTimeField({
             color={colors.textSubtle}
           />
         </Pressable>
+        {error ? (
+          <Text
+            accessibilityRole="alert"
+            className="text-[12px] leading-4"
+            style={{ color: colors.error, fontFamily: fontFamily.figtreeMedium }}
+          >
+            {error}
+          </Text>
+        ) : null}
       </View>
       <Modal
         visible={visible}
@@ -112,7 +125,7 @@ export function TimetableTimeField({
       >
         <KeyboardAvoidingView
           className="flex-1 justify-end"
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          behavior="padding"
           style={{ backgroundColor: "#00000080" }}
         >
           <Pressable

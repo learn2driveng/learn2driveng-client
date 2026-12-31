@@ -86,6 +86,7 @@ api.interceptors.response.use(
     const isAuthenticationRequest =
       request?.url?.startsWith("/auth/sign-in") ||
       request?.url?.startsWith("/auth/google") ||
+      request?.url?.startsWith("/auth/mfa") ||
       request?.url?.startsWith("/auth/verify-otp") ||
       request?.url?.startsWith("/auth/sign-up") ||
       request?.url?.startsWith("/auth/forgot-password") ||
@@ -93,6 +94,8 @@ api.interceptors.response.use(
       request?.url?.startsWith("/auth/resend-verification-otp");
     const isSessionTeardownRequest =
       request?.url === "/auth/logout" ||
+      (request?.url === "/users/profile" &&
+        request.method?.toLowerCase() === "delete") ||
       (request?.url === "/notifications/push-tokens" &&
         request.method?.toLowerCase() === "delete");
 

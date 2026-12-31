@@ -1,12 +1,9 @@
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 
-import { destinationForRole } from "@/features/auth/navigation";
+import { completeAuthenticatedSession } from "@/features/auth/complete-authenticated-session";
 import { authenticateWithGoogle } from "@/lib/api";
-import { hydrateLearnerOperations } from "@/lib/learner/hydrate-learner-operations";
-import { hydrateLearnerSessions } from "@/lib/learner/hydrate-learner-sessions";
 import { signInWithGoogle } from "@/lib/google/google-sign";
-import { useAuthStore } from "@/store/auth.store";
 import { useGoogleAuthStore } from "@/store/google-auth.store";
 import type { ApiError, UserRole } from "@/types";
 
@@ -36,11 +33,8 @@ function errorMessage(error: unknown) {
 
 export function useGoogleAuth(role: GoogleSignupRole, returnTo?: string) {
   const router = useRouter();
-  const authenticate = useAuthStore((state) => state.authenticate);
   const beginSignup = useGoogleAuthStore((state) => state.beginSignup);
   const beginLink = useGoogleAuthStore((state) => state.beginLink);
-  const clearSignup = useGoogleAuthStore((state) => state.clearSignup);
-  const clearLink = useGoogleAuthStore((state) => state.clearLink);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
 
@@ -54,17 +48,11 @@ export function useGoogleAuth(role: GoogleSignupRole, returnTo?: string) {
 
       const result = await authenticateWithGoogle(nativeResult.idToken);
       if (result.status === "authenticated") {
-        clearSignup();
-        clearLink();
-        await authenticate(result);
-        router.replace(destinationForRole(result.user.role, returnTo));
-
-        if (result.user.role === "learner") {
-          void Promise.all([
-            hydrateLearnerOperations().catch(() => undefined),
-            hydrateLearnerSessions().catch(() => undefined),
-          ]);
-        }
+        const destination = await completeAuthenticatedSession(
+          result,
+          returnTo,
+        );
+        router.replace(destination);
         return;
       }
 
@@ -90,16 +78,7 @@ export function useGoogleAuth(role: GoogleSignupRole, returnTo?: string) {
     } finally {
       setIsGoogleLoading(false);
     }
-  }, [
-    authenticate,
-    beginLink,
-    beginSignup,
-    clearLink,
-    clearSignup,
-    returnTo,
-    role,
-    router,
-  ]);
+  }, [beginLink, beginSignup, returnTo, role, router]);
 
   return { continueWithGoogle, googleError, isGoogleLoading };
 }

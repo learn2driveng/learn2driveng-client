@@ -3,7 +3,6 @@ import type { Href } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 
 import { useSurfaceStyles } from "@/components/common/surface";
-import { fontFamily } from "@/constants/fonts";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { useSafeBack } from "@/lib/navigation/use-safe-back";
 
@@ -31,7 +30,7 @@ export function DashboardPageHeader({
           accessibilityHint="Returns to the previous screen"
           hitSlop={12}
           onPress={goBack}
-          className="h-11 flex-row items-center justify-center gap-2 rounded-full border px-4 active:opacity-70"
+          className="h-11 w-11 items-center justify-center rounded-full border active:opacity-70"
           style={surfaces.card}
         >
           <MaterialCommunityIcons
@@ -39,12 +38,6 @@ export function DashboardPageHeader({
             size={20}
             color={colors.text}
           />
-          <Text
-            className="text-[12px]"
-            style={{ color: colors.text, fontFamily: fontFamily.figtreeBold }}
-          >
-            Back
-          </Text>
         </Pressable>
       ) : null}
       <Text

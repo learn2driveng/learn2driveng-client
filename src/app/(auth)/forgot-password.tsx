@@ -11,8 +11,10 @@ import {
 } from "@/components/auth";
 import { AppLogo } from "@/components/common/app-logo";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
 import { requestPasswordReset } from "@/lib/api";
 import { isValidEmail } from "@/lib/auth/validation";
+import type { FieldErrors } from "@/lib/forms/field-errors";
 import { useSafeBack } from "@/lib/navigation/use-safe-back";
 import type { ApiError } from "@/types";
 
@@ -24,14 +26,21 @@ export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState(initialEmail ?? "");
   const [error, setError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation((values: { email: string }) => {
+      const errors: FieldErrors<"email"> = {};
+      if (!values.email.trim()) {
+        errors.email = "Enter your email address.";
+      } else if (!isValidEmail(values.email)) {
+        errors.email = "Enter a valid email address.";
+      }
+      return errors;
+    });
 
   const sendResetCode = async () => {
-    const normalizedEmail = email.trim().toLowerCase();
-    if (!isValidEmail(normalizedEmail)) {
-      setError("Enter a valid email address.");
-      return;
-    }
+    if (!applyValidation({ email }) || isSending) return;
 
+    const normalizedEmail = email.trim().toLowerCase();
     setError(null);
     setIsSending(true);
 
@@ -118,9 +127,10 @@ export default function ForgotPasswordScreen() {
           onChangeText={(value) => {
             setEmail(value);
             setError(null);
+            refreshValidation({ email: value });
           }}
           onSubmitEditing={() => void sendResetCode()}
-          error={error}
+          error={fieldErrors.email ?? error}
         />
       </View>
 
@@ -128,7 +138,6 @@ export default function ForgotPasswordScreen() {
         <AuthPrimaryButton
           label="Send OTP"
           showArrow
-          disabled={!isValidEmail(email)}
           loading={isSending}
           onPress={() => void sendResetCode()}
         />

@@ -324,12 +324,16 @@ export default function InstructorDashboardScreen() {
           icon="calendar-check"
           value={`${todayLessons.length}`}
           label="Lessons today"
+          accessibilityHint="Opens today’s schedule"
+          onPress={() => router.push("/instructor/schedule")}
         />
         <StatCard
           icon="clipboard-alert-outline"
           value={`${profile.outstandingReports ?? 0}`}
           label="Report due"
           accent={colors.error}
+          accessibilityHint="Opens attendance reports"
+          onPress={() => router.push("/instructor/attendance")}
         />
       </View>
 

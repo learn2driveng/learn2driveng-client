@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 import { ContentEmptyState } from "@/components/common/content-empty-state";
+import { FormFieldError } from "@/components/common/form-field-error";
 import { HeroSurface, useSurfaceStyles } from "@/components/common/surface";
 import { DashboardPageHeader, DashboardScreen } from "@/components/dashboard";
 import { fontFamily } from "@/constants/fonts";
@@ -53,6 +54,7 @@ export default function LearnerAssessmentScreen() {
     useState<AssessmentAttempt | null>(existingAttempt ?? null);
   const [working, setWorking] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [answerError, setAnswerError] = useState<string | null>(null);
   const resultAttempt = submittedAttempt ?? existingAttempt;
 
   if (!assignment || !assessment) {
@@ -287,12 +289,13 @@ export default function LearnerAssessmentScreen() {
                 key={option.id}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: selected }}
-                onPress={() =>
+                onPress={() => {
                   setAnswers((current) => ({
                     ...current,
                     [question.id]: option.id,
-                  }))
-                }
+                  }));
+                  setAnswerError(null);
+                }}
                 className="min-h-[64px] flex-row items-center gap-3 rounded-3xl border p-4 active:opacity-80"
                 style={{
                   ...surfaces.card,
@@ -335,13 +338,19 @@ export default function LearnerAssessmentScreen() {
           })}
         </View>
 
+        <FormFieldError message={answerError} />
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: !currentAnswer || working }}
-          disabled={!currentAnswer || working}
+          accessibilityState={{ disabled: working }}
+          disabled={working}
           onPress={async () => {
+            if (!currentAnswer) {
+              setAnswerError("Select an answer to continue.");
+              return;
+            }
             const isLast = questionIndex === assessment.questions.length - 1;
             if (!isLast) {
+              setAnswerError(null);
               setQuestionIndex((current) => current + 1);
               return;
             }
@@ -363,15 +372,13 @@ export default function LearnerAssessmentScreen() {
           }}
           className="mt-7 h-14 flex-row items-center justify-center gap-2 rounded-full active:opacity-80"
           style={{
-            backgroundColor: currentAnswer
-              ? colors.primary
-              : colors.surfaceStrong,
+            backgroundColor: colors.primary,
           }}
         >
           <Text
             className="text-[14px]"
             style={{
-              color: currentAnswer ? colors.onPrimary : colors.textSubtle,
+              color: colors.onPrimary,
               fontFamily: fontFamily.figtreeBold,
             }}
           >
@@ -383,7 +390,7 @@ export default function LearnerAssessmentScreen() {
           <MaterialCommunityIcons
             name="arrow-right"
             size={19}
-            color={currentAnswer ? colors.onPrimary : colors.textSubtle}
+            color={colors.onPrimary}
           />
         </Pressable>
         {actionError ? (

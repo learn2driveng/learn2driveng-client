@@ -5,18 +5,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Platform, RefreshControl, View } from "react-native";
 import {
-  KeyboardAvoidingView,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  View,
-} from "react-native";
+  KeyboardAwareScrollView,
+  type KeyboardAwareScrollViewRef,
+} from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useToast } from "@/components/common/toast";
 import { useAppTheme } from "@/hooks/use-app-theme";
-import { useKeepFocusedInputVisible } from "@/hooks/use-keep-focused-input-visible";
+import { useTabPressScrollToTop } from "@/hooks/use-tab-press-scroll-to-top";
 
 type DashboardScreenProps = {
   children: ReactNode;
@@ -34,10 +32,11 @@ export function DashboardScreen({
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
   const { showToast } = useToast();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<KeyboardAwareScrollViewRef>(null);
   const refreshingRef = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
-  const keepFocusedInputVisible = useKeepFocusedInputVisible(scrollViewRef);
+
+  useTabPressScrollToTop(scrollViewRef);
 
   const handleRefresh = useCallback(async () => {
     if (!onRefresh || refreshingRef.current) return;
@@ -59,22 +58,21 @@ export function DashboardScreen({
   }, [scrollResetKey]);
 
   return (
-    <KeyboardAvoidingView
+    <View
       className="flex-1"
       style={{ backgroundColor: colors.background, paddingTop: insets.top }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       {header ? (
         <View style={{ paddingTop: 16, paddingHorizontal: 20 }}>
           <View className="mx-auto w-full max-w-[720px]">{header}</View>
         </View>
       ) : null}
-      <ScrollView
+      <KeyboardAwareScrollView
         ref={scrollViewRef}
+        bottomOffset={24}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-        onFocus={keepFocusedInputVisible}
         alwaysBounceVertical={!!onRefresh}
         refreshControl={
           onRefresh ? (
@@ -95,7 +93,7 @@ export function DashboardScreen({
         }}
       >
         <View className="mx-auto w-full max-w-[720px]">{children}</View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   );
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 
 import { ContentEmptyState } from "@/components/common/content-empty-state";
+import { FormFieldError } from "@/components/common/form-field-error";
 import {
   DashboardPageHeader,
   DashboardScreen,
@@ -91,6 +92,7 @@ export default function InstructorLessonReportScreen() {
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
 
   if (!context) {
     return (
@@ -114,7 +116,10 @@ export default function InstructorLessonReportScreen() {
   const allSelected = learnersToRecord.every(
     (learner) => attendance[learner.participantId],
   );
-  const canSubmit = learnersToRecord.length > 0 && allSelected && !isSubmitting;
+  const attendanceError =
+    hasSubmitted && learnersToRecord.length > 0 && !allSelected
+      ? "Mark every learner present or absent."
+      : null;
   const presentCount = learners.filter(
     (learner) => attendance[learner.participantId] === "present",
   ).length;
@@ -139,7 +144,9 @@ export default function InstructorLessonReportScreen() {
   };
 
   const saveAttendance = async () => {
-    if (!canSubmit) return;
+    if (isSubmitting) return;
+    setHasSubmitted(true);
+    if (learnersToRecord.length === 0 || !allSelected) return;
 
     setSubmitError(null);
     setIsSubmitting(true);
@@ -336,7 +343,10 @@ export default function InstructorLessonReportScreen() {
               className="rounded-3xl border p-4"
               style={{
                 backgroundColor: colors.surface,
-                borderColor: colors.border,
+                borderColor:
+                  attendanceError && !alreadyRecorded && !selectedStatus
+                    ? colors.error
+                    : colors.border,
               }}
             >
               <View className="flex-row items-center gap-3">
@@ -499,29 +509,26 @@ export default function InstructorLessonReportScreen() {
         })}
       </View>
 
+      <FormFieldError message={attendanceError} />
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled: !canSubmit }}
-        accessibilityHint={
-          canSubmit
-            ? "Saves attendance for every learner"
-            : "Mark every learner present or absent"
-        }
-        disabled={!canSubmit}
+        accessibilityState={{ disabled: isSubmitting }}
+        accessibilityHint="Saves attendance for every learner"
+        disabled={isSubmitting}
         onPress={() => void saveAttendance()}
         className="mt-8 h-14 flex-row items-center justify-center gap-2 rounded-full px-6 active:opacity-80"
         style={{
-          backgroundColor: canSubmit ? colors.primary : colors.surfaceStrong,
+          backgroundColor: colors.primary,
         }}
       >
         <MaterialCommunityIcons
           name="clipboard-check-outline"
           size={20}
-          color={canSubmit ? colors.onPrimary : colors.textSubtle}
+          color={colors.onPrimary}
         />
         <Text
           className="font-figtree-bold text-[15px]"
-          style={{ color: canSubmit ? colors.onPrimary : colors.textSubtle }}
+          style={{ color: colors.onPrimary }}
         >
           {isSubmitting ? "Saving…" : "Save attendance"}
         </Text>

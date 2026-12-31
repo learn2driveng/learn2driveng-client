@@ -4,8 +4,10 @@ import type {
   AuthSessionResponse,
   AuthUser,
   CompleteGoogleSignupPayload,
+  EmailVerificationResult,
   GoogleAuthenticationResult,
   LoginCredentials,
+  PasswordSignInResult,
   RegisterPayload,
 } from "@/types";
 
@@ -21,7 +23,7 @@ type SignupResponse = {
 type VerificationResponse = {
   success: boolean;
   message: string;
-  data: AuthSessionResponse | null;
+  data: EmailVerificationResult | null;
 };
 
 type AuthActionResponse = {
@@ -31,12 +33,29 @@ type AuthActionResponse = {
 };
 
 export async function signInWithPassword(credentials: LoginCredentials) {
-  const { data } = await api.post<ApiSuccessResponse<AuthSessionResponse>>(
+  const { data } = await api.post<ApiSuccessResponse<PasswordSignInResult>>(
     "/auth/sign-in",
     credentials,
   );
 
   return data.data;
+}
+
+export async function verifyLoginMfa(mfaToken: string, otp: string) {
+  const { data } = await api.post<ApiSuccessResponse<AuthSessionResponse>>(
+    "/auth/mfa/verify",
+    { mfaToken, otp },
+  );
+
+  return data.data;
+}
+
+export async function resendLoginMfa(mfaToken: string) {
+  const { data } = await api.post<{ success: boolean; message: string }>(
+    "/auth/mfa/resend",
+    { mfaToken },
+  );
+  return data;
 }
 
 export async function registerAccount(payload: RegisterPayload) {

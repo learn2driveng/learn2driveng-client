@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
+import { FormFieldError } from "@/components/common/form-field-error";
 import { useToast } from "@/components/common/toast";
 import {
   DashboardEmptyState,
@@ -14,6 +15,8 @@ import {
   BookingOptionCard,
 } from "@/features/session-booking";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
+import type { FieldErrors } from "@/lib/forms/field-errors";
 import { useSafeBack } from "@/lib/navigation/use-safe-back";
 import {
   fetchAvailableTrainingSessions,
@@ -120,14 +123,26 @@ export default function RescheduleBookingScreen() {
     sessionCount: group.sessions.length,
   }));
 
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation(
+      (values: { selectedSessionId: string | null }): FieldErrors<"session"> =>
+        values.selectedSessionId
+          ? {}
+          : { session: "Choose a new lesson time to continue." },
+    );
+
   const selectDate = (dateId: string) => {
     const dateGroup = groupedDates.find((group) => group.id === dateId);
+    const nextSessionId = dateGroup?.sessions[0]?.id ?? null;
     setSelectedDateId(dateId);
-    setSelectedSessionId(dateGroup?.sessions[0]?.id ?? null);
+    setSelectedSessionId(nextSessionId);
+    refreshValidation({ selectedSessionId: nextSessionId });
   };
 
   const confirmReschedule = async () => {
-    if (!booking || !selectedSession || submitting) return;
+    if (!booking || submitting) return;
+    if (!applyValidation({ selectedSessionId })) return;
+    if (!selectedSession) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -296,24 +311,26 @@ export default function RescheduleBookingScreen() {
                       description={`${session.title} · ${availableSessionInstructorLabel(session)}`}
                       meta={`${availableSessionVehicleLabel(session)} · ${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left`}
                       selected={selectedSessionId === session.id}
-                      onPress={() => setSelectedSessionId(session.id)}
+                      onPress={() => {
+                        setSelectedSessionId(session.id);
+                        refreshValidation({ selectedSessionId: session.id });
+                      }}
                     />
                   );
                 })}
               </View>
+              <FormFieldError message={fieldErrors.session} />
             </View>
           ) : null}
 
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: !selectedSession || submitting }}
-            disabled={!selectedSession || submitting}
+            accessibilityState={{ disabled: submitting }}
+            disabled={submitting}
             onPress={() => void confirmReschedule()}
             className="mt-9 h-14 flex-row items-center justify-center gap-2 rounded-full active:opacity-80"
             style={{
-              backgroundColor: selectedSession
-                ? colors.primary
-                : colors.surfaceStrong,
+              backgroundColor: colors.primary,
             }}
           >
             {submitting ? (
@@ -322,18 +339,14 @@ export default function RescheduleBookingScreen() {
               <>
                 <Text
                   className="font-figtree-bold text-[14px]"
-                  style={{
-                    color: selectedSession
-                      ? colors.onPrimary
-                      : colors.textSubtle,
-                  }}
+                  style={{ color: colors.onPrimary }}
                 >
                   Confirm new lesson
                 </Text>
                 <MaterialCommunityIcons
                   name="check"
                   size={20}
-                  color={selectedSession ? colors.onPrimary : colors.textSubtle}
+                  color={colors.onPrimary}
                 />
               </>
             )}

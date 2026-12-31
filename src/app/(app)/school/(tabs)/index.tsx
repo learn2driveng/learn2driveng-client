@@ -125,6 +125,13 @@ export default function SchoolDashboardScreen() {
         from one place.
       </Text>
 
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${pendingInstructors.length} instructors need attention`}
+        accessibilityHint="Opens the instructor roster"
+        onPress={() => router.push("/school/instructors")}
+        className="active:opacity-90"
+      >
       <HeroSurface className="mt-7 overflow-hidden rounded-[28px] p-5">
         <View className="flex-row items-center justify-between gap-4">
           <View>
@@ -177,6 +184,7 @@ export default function SchoolDashboardScreen() {
           {pendingInstructors.length} instructors need review
         </Text>
       </HeroSurface>
+      </Pressable>
 
       <View className="mt-7 flex-row gap-3">
         <StatCard
@@ -184,12 +192,16 @@ export default function SchoolDashboardScreen() {
           label="Active instructors"
           value={String(activeInstructors.length)}
           style={surfaces.card}
+          accessibilityHint="Opens the instructor roster"
+          onPress={() => router.push("/school/instructors")}
         />
         <StatCard
           icon="calendar-check"
           label="Upcoming lessons"
           value={sessionsLoading || sessionsError ? "—" : String(upcomingCount)}
           style={surfaces.card}
+          accessibilityHint="Opens the lesson schedule"
+          onPress={() => router.push("/school/bookings")}
         />
       </View>
 
@@ -199,12 +211,16 @@ export default function SchoolDashboardScreen() {
           label="Active vehicles"
           value={String(activeVehicles.length)}
           style={surfaces.card}
+          accessibilityHint="Opens the vehicle fleet"
+          onPress={() => router.push("/school/operations/vehicles")}
         />
         <StatCard
           icon="package-variant"
           label="Live packages"
           value={String(activePackages.length)}
           style={surfaces.card}
+          accessibilityHint="Opens training packages"
+          onPress={() => router.push("/school/operations/packages")}
         />
       </View>
 

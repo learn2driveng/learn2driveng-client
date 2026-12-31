@@ -1,6 +1,9 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
+
+import { FormFieldError } from "@/components/common/form-field-error";
 
 import {
   DashboardPageHeader,
@@ -22,9 +25,14 @@ export default function SchoolOnboardingReviewScreen() {
     (state) => state.submitVerificationApplication,
   );
   const underReview = profile.verificationStatus === "pending";
+  const [hasSubmitted, setHasSubmitted] = useState(false);
   const requiredComplete = documents
     .filter((document) => document.required)
     .every((document) => document.uri);
+  const documentsError =
+    hasSubmitted && !requiredComplete
+      ? "Upload every required document before submitting."
+      : null;
 
   if (underReview) {
     return (
@@ -153,7 +161,8 @@ export default function SchoolOnboardingReviewScreen() {
                 className="flex-row items-center gap-3 rounded-2xl border p-3"
                 style={{
                   backgroundColor: colors.surface,
-                  borderColor: colors.border,
+                  borderColor:
+                    hasSubmitted && !document.uri ? colors.error : colors.border,
                 }}
               >
                 <MaterialCommunityIcons
@@ -174,24 +183,23 @@ export default function SchoolOnboardingReviewScreen() {
             ))}
         </View>
       </View>
+      <FormFieldError message={documentsError} />
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled: !requiredComplete }}
-        disabled={!requiredComplete}
         onPress={() => {
+          setHasSubmitted(true);
+          if (!requiredComplete) return;
           if (submit()) router.replace("/school/onboarding/review");
         }}
         className="mt-8 h-14 items-center justify-center rounded-full active:opacity-80"
         style={{
-          backgroundColor: requiredComplete
-            ? colors.primary
-            : colors.surfaceStrong,
+          backgroundColor: colors.primary,
         }}
       >
         <Text
           className="text-[15px]"
           style={{
-            color: requiredComplete ? colors.onPrimary : colors.textSubtle,
+            color: colors.onPrimary,
             fontFamily: fontFamily.figtreeBold,
           }}
         >

@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { useSurfaceStyles } from "@/components/common/surface";
 import { useAppTheme } from "@/hooks/use-app-theme";
@@ -12,20 +12,24 @@ type StatCardProps = {
   value: string;
   accent?: string;
   style?: StyleProp<ViewStyle>;
+  onPress?: () => void;
+  accessibilityHint?: string;
 };
 
-export function StatCard({ icon, label, value, accent, style }: StatCardProps) {
+export function StatCard({
+  icon,
+  label,
+  value,
+  accent,
+  style,
+  onPress,
+  accessibilityHint,
+}: StatCardProps) {
   const { colors } = useAppTheme();
   const surfaces = useSurfaceStyles();
   const iconColor = accent ?? colors.primary;
-
-  return (
-    <View
-      accessible
-      accessibilityLabel={`${label}: ${value}`}
-      className="min-h-32 flex-1 justify-between rounded-3xl border p-5"
-      style={[surfaces.card, style]}
-    >
+  const content = (
+    <>
       <View
         className="h-10 w-10 items-center justify-center rounded-2xl"
         style={{ backgroundColor: colors.surfaceStrong }}
@@ -46,6 +50,32 @@ export function StatCard({ icon, label, value, accent, style }: StatCardProps) {
           {label}
         </Text>
       </View>
-    </View>
+    </>
+  );
+
+  if (!onPress) {
+    return (
+      <View
+        accessible
+        accessibilityLabel={`${label}: ${value}`}
+        className="min-h-32 flex-1 justify-between rounded-3xl border p-5"
+        style={[surfaces.card, style]}
+      >
+        {content}
+      </View>
+    );
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${value}`}
+      accessibilityHint={accessibilityHint}
+      onPress={onPress}
+      className="min-h-32 flex-1 justify-between rounded-3xl border p-5 active:opacity-80"
+      style={[surfaces.card, style]}
+    >
+      {content}
+    </Pressable>
   );
 }

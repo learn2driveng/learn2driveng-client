@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 
+import { FormFieldError } from "@/components/common/form-field-error";
 import { HeroSurface } from "@/components/common/surface";
 import { useToast } from "@/components/common/toast";
 import {
@@ -71,11 +72,16 @@ export function VerificationDocumentsScreen({
     (state) => state.hydrateFromApi,
   );
   const [error, setError] = useState<string | null>(null);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
   const [uploadingType, setUploadingType] =
     useState<SchoolVerificationDocumentType | null>(null);
   const requiredComplete = documents
     .filter((document) => document.required)
     .every((document) => document.uri);
+  const documentsError =
+    hasSubmitted && !requiredComplete
+      ? "Upload every required document before continuing."
+      : null;
   const approvedCount = documents.filter(
     (document) => document.status === "approved",
   ).length;
@@ -284,7 +290,10 @@ export function VerificationDocumentsScreen({
                 style={{
                   backgroundColor: colors.surface,
                   borderColor:
-                    meta.status === "rejected" ? colors.error : colors.border,
+                    meta.status === "rejected" ||
+                    (hasSubmitted && document.required && !document.uri)
+                      ? colors.error
+                      : colors.border,
                 }}
               >
                 <View className="flex-row items-start gap-3">
@@ -415,23 +424,25 @@ export function VerificationDocumentsScreen({
       </View>
 
       {mode === "onboarding" ? (
+        <>
+        <FormFieldError message={documentsError} />
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: !requiredComplete }}
-          disabled={!requiredComplete}
-          onPress={() => router.push("/school/onboarding/review")}
+          onPress={() => {
+            setHasSubmitted(true);
+            if (!requiredComplete) return;
+            router.push("/school/onboarding/review");
+          }}
           className="mt-8 h-14 flex-row items-center justify-center gap-2 rounded-full active:opacity-80"
           style={{
-            backgroundColor: requiredComplete
-              ? colors.primary
-              : colors.surfaceStrong,
+            backgroundColor: colors.primary,
             borderRadius: borderRadius.button,
           }}
         >
           <Text
             className="text-[15px]"
             style={{
-              color: requiredComplete ? colors.onPrimary : colors.textSubtle,
+              color: colors.onPrimary,
               fontFamily: fontFamily.figtreeBold,
             }}
           >
@@ -440,9 +451,10 @@ export function VerificationDocumentsScreen({
           <MaterialCommunityIcons
             name="arrow-right"
             size={20}
-            color={requiredComplete ? colors.onPrimary : colors.textSubtle}
+            color={colors.onPrimary}
           />
         </Pressable>
+        </>
       ) : null}
     </DashboardScreen>
   );

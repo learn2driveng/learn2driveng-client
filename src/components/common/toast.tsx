@@ -36,52 +36,54 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <ToastContext.Provider value={{ showToast }}>
-      {children}
-      {toast && toneMeta ? (
-        <View
-          pointerEvents="box-none"
-          style={{
-            position: "absolute",
-            top: insets.top + 12,
-            left: 20,
-            right: 20,
-            zIndex: 1000,
-            elevation: 1000,
-          }}
-        >
+      <View style={{ flex: 1 }}>
+        {children}
+        {toast && toneMeta ? (
           <View
+            pointerEvents="box-none"
             style={{
-              minHeight: 58,
-              backgroundColor: colors.contrastSurface,
-              borderColor: colors.contrastBorder,
-              borderWidth: 1,
-              borderRadius: 16,
-              padding: 16,
-              flexDirection: "row",
-              alignItems: "center",
+              position: "absolute",
+              top: insets.top + 12,
+              left: 20,
+              right: 20,
+              zIndex: 1000,
+              elevation: 1000,
             }}
           >
-            <MaterialCommunityIcons name={toneMeta.icon} size={21} color={toneMeta.color} />
-            <Text
-              numberOfLines={2}
+            <View
               style={{
-                flex: 1,
-                marginLeft: 12,
-                marginRight: 12,
-                color: "#FFFFFF",
-                fontSize: 15,
-                fontWeight: "700",
-                lineHeight: 21,
+                minHeight: 58,
+                backgroundColor: colors.contrastSurface,
+                borderColor: colors.contrastBorder,
+                borderWidth: 1,
+                borderRadius: 16,
+                padding: 16,
+                flexDirection: "row",
+                alignItems: "center",
               }}
             >
-              {toast.message}
-            </Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Dismiss message" hitSlop={12} onPress={() => setToast(null)}>
-              <MaterialCommunityIcons name="close" size={19} color={colors.contrastMuted} />
-            </Pressable>
+              <MaterialCommunityIcons name={toneMeta.icon} size={21} color={toneMeta.color} />
+              <Text
+                numberOfLines={2}
+                style={{
+                  flex: 1,
+                  marginLeft: 12,
+                  marginRight: 12,
+                  color: "#FFFFFF",
+                  fontSize: 15,
+                  fontWeight: "700",
+                  lineHeight: 21,
+                }}
+              >
+                {toast.message}
+              </Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Dismiss message" hitSlop={12} onPress={() => setToast(null)}>
+                <MaterialCommunityIcons name="close" size={19} color={colors.contrastMuted} />
+              </Pressable>
+            </View>
           </View>
-        </View>
-      ) : null}
+        ) : null}
+      </View>
     </ToastContext.Provider>
   );
 }

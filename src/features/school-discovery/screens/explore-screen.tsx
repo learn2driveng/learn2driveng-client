@@ -11,6 +11,10 @@ import {
   TextInput,
   View,
 } from "react-native";
+import {
+  KeyboardAwareScrollView,
+  type KeyboardAwareScrollViewRef,
+} from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ContentEmptyState } from "@/components/common/content-empty-state";
@@ -21,6 +25,7 @@ import { FilterChip, SchoolCard } from "@/features/school-discovery";
 import { useMarketplaceNavigation } from "@/features/school-discovery/marketplace-navigation";
 import { useDiscoverSchools } from "@/features/school-discovery/use-discover-schools";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useTabPressScrollToTop } from "@/hooks/use-tab-press-scroll-to-top";
 import { useSettingsStore } from "@/store/settings.store";
 
 export function ExploreScreen() {
@@ -44,8 +49,13 @@ export function ExploreScreen() {
   const [priceFilter, setPriceFilter] = useState(false);
   const [distanceFilter, setDistanceFilter] = useState(false);
   const [preciseRequestAttempted, setPreciseRequestAttempted] = useState(false);
+  const [pullRefreshing, setPullRefreshing] = useState(false);
   const requestLocationRef = useRef(requestLocation);
   const autoLocationAttempted = useRef(false);
+  const pullRefreshSawBusy = useRef(false);
+  const scrollViewRef = useRef<KeyboardAwareScrollViewRef>(null);
+
+  useTabPressScrollToTop(scrollViewRef);
   const discoveryLocationMode = useSettingsStore(
     (state) => state.discoveryLocationMode,
   );
@@ -147,6 +157,49 @@ export function ExploreScreen() {
     discoverQuery,
     hasPreciseLocation,
   );
+  const nearbySearchBusy = hasPreciseLocation
+    ? loading
+    : isCheckingLocation || isLocating;
+
+  useEffect(() => {
+    if (!pullRefreshing) {
+      pullRefreshSawBusy.current = false;
+      return;
+    }
+
+    if (nearbySearchBusy) {
+      pullRefreshSawBusy.current = true;
+      return;
+    }
+
+    if (pullRefreshSawBusy.current) {
+      setPullRefreshing(false);
+    }
+  }, [nearbySearchBusy, pullRefreshing]);
+
+  useEffect(() => {
+    if (!pullRefreshing) return;
+
+    const timeout = setTimeout(() => setPullRefreshing(false), 15000);
+    return () => clearTimeout(timeout);
+  }, [pullRefreshing]);
+
+  const handlePullRefresh = () => {
+    pullRefreshSawBusy.current = false;
+    setPullRefreshing(true);
+
+    if (hasPreciseLocation) {
+      refetch();
+      return;
+    }
+
+    if (!mustUseSettings) {
+      requestPreciseLocation();
+      return;
+    }
+
+    setPullRefreshing(false);
+  };
 
   const filteredSchools = useMemo(() => {
     let result = schools;
@@ -361,8 +414,10 @@ export function ExploreScreen() {
         ) : null}
       </View>
 
-      <ScrollView
+      <KeyboardAwareScrollView
+        ref={scrollViewRef}
         className="flex-1"
+        bottomOffset={24}
         contentContainerClassName="gap-4 px-6 pb-8 pt-2"
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
@@ -370,18 +425,17 @@ export function ExploreScreen() {
         alwaysBounceVertical
         refreshControl={
           <RefreshControl
-            refreshing={hasPreciseLocation ? loading : isLocating}
-            onRefresh={() => {
-              if (hasPreciseLocation) refetch();
-              else if (!mustUseSettings) requestPreciseLocation();
-            }}
+            refreshing={pullRefreshing}
+            onRefresh={handlePullRefresh}
             tintColor={colors.primary}
             colors={[colors.primary]}
             progressBackgroundColor={colors.surface}
           />
         }
       >
-        {!hasPreciseLocation && (isCheckingLocation || isLocating) ? (
+        {!pullRefreshing &&
+        !hasPreciseLocation &&
+        (isCheckingLocation || isLocating) ? (
           <View className="items-center py-16">
             <ActivityIndicator size="large" color={colors.primary} />
             <Text
@@ -435,7 +489,7 @@ export function ExploreScreen() {
           />
         ) : null}
 
-        {hasPreciseLocation && loading ? (
+        {hasPreciseLocation && loading && !pullRefreshing ? (
           <View className="items-center py-16">
             <ActivityIndicator size="large" color={colors.primary} />
             <Text
@@ -509,7 +563,7 @@ export function ExploreScreen() {
               />
             ))
           : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

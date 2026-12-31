@@ -4,7 +4,7 @@ import { Text, View } from "react-native";
 import { AuthPrimaryButton } from "@/components/auth";
 import { Screen } from "@/components/common/screen";
 import { fontFamily } from "@/constants/fonts";
-import { RoleRouteGuard, useLogout } from "@/features/auth";
+import { DeleteAccountSection, RoleRouteGuard, useLogout } from "@/features/auth";
 import { useAppTheme } from "@/hooks/use-app-theme";
 
 export default function UnsupportedRoleScreen() {
@@ -47,6 +47,7 @@ export default function UnsupportedRoleScreen() {
           loading={isLoggingOut}
           onPress={() => void logout()}
         />
+        <DeleteAccountSection />
       </View>
       </Screen>
     </RoleRouteGuard>

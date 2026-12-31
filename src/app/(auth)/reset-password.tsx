@@ -7,16 +7,19 @@ import {
   AuthFeedback,
   AuthField,
   AuthFooterLink,
+  AuthOtpField,
   AuthPrimaryButton,
   AuthScreen,
 } from "@/components/auth";
 import { AppLogo } from "@/components/common/app-logo";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
 import { requestPasswordReset, resetPassword } from "@/lib/api";
 import {
   isStrongPassword,
   PASSWORD_REQUIREMENTS,
 } from "@/lib/auth/validation";
+import type { FieldErrors } from "@/lib/forms/field-errors";
 import { useSafeBack } from "@/lib/navigation/use-safe-back";
 import type { ApiError } from "@/types";
 
@@ -33,16 +36,35 @@ export default function ResetPasswordScreen() {
   const [isResetting, setIsResetting] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(60);
-  const passwordError =
-    password && !isStrongPassword(password) ? PASSWORD_REQUIREMENTS : null;
-  const confirmationError =
-    passwordConfirmation && password !== passwordConfirmation
-      ? "Passwords do not match."
-      : null;
-  const canReset =
-    otp.length === 6 &&
-    isStrongPassword(password) &&
-    password === passwordConfirmation;
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation(
+      (values: {
+        otp: string;
+        password: string;
+        passwordConfirmation: string;
+      }) => {
+        const errors: FieldErrors<
+          "otp" | "password" | "passwordConfirmation"
+        > = {};
+        if (!values.otp) {
+          errors.otp = "Enter the six-digit verification code.";
+        } else if (values.otp.length !== 6) {
+          errors.otp = "Enter the complete six-digit code.";
+        }
+        if (!values.password) {
+          errors.password = "Enter a new password.";
+        } else if (!isStrongPassword(values.password)) {
+          errors.password = PASSWORD_REQUIREMENTS;
+        }
+        if (!values.passwordConfirmation) {
+          errors.passwordConfirmation = "Confirm the new password.";
+        } else if (values.password !== values.passwordConfirmation) {
+          errors.passwordConfirmation = "Passwords do not match.";
+        }
+        return errors;
+      },
+    );
+  const currentValues = { otp, password, passwordConfirmation };
 
   useEffect(() => {
     if (resendSeconds <= 0) return;
@@ -55,7 +77,8 @@ export default function ResetPasswordScreen() {
   }, [resendSeconds]);
 
   const submitReset = async () => {
-    if (!email || !canReset) return;
+    if (!email || isResetting) return;
+    if (!applyValidation(currentValues)) return;
 
     setApiError(null);
     setMessage(null);
@@ -197,24 +220,21 @@ export default function ResetPasswordScreen() {
       </View>
 
       <View className="mt-10 gap-6">
-        <AuthField
+        <AuthOtpField
           label="VERIFICATION CODE"
-          icon="numeric"
-          autoComplete="one-time-code"
-          keyboardType="number-pad"
-          maxLength={6}
-          placeholder="000000"
-          returnKeyType="next"
+          autoFocus
           value={otp}
-          onChangeText={(value) => {
-            setOtp(value.replace(/\D/g, ""));
+          onChangeText={(nextOtp) => {
+            setOtp(nextOtp);
             setApiError(null);
+            refreshValidation({ ...currentValues, otp: nextOtp });
           }}
           error={
-            apiError?.code === "INVALID_OR_EXPIRED_OTP" ||
+            fieldErrors.otp ??
+            (apiError?.code === "INVALID_OR_EXPIRED_OTP" ||
             apiError?.code === "OTP_ATTEMPTS_EXCEEDED"
               ? apiError.message
-              : null
+              : null)
           }
         />
         <AuthField
@@ -229,8 +249,9 @@ export default function ResetPasswordScreen() {
           onChangeText={(value) => {
             setPassword(value);
             setApiError(null);
+            refreshValidation({ ...currentValues, password: value });
           }}
-          error={passwordError}
+          error={fieldErrors.password}
         />
         <AuthField
           label="CONFIRM NEW PASSWORD"
@@ -244,9 +265,13 @@ export default function ResetPasswordScreen() {
           onChangeText={(value) => {
             setPasswordConfirmation(value);
             setApiError(null);
+            refreshValidation({
+              ...currentValues,
+              passwordConfirmation: value,
+            });
           }}
           onSubmitEditing={() => void submitReset()}
-          error={confirmationError}
+          error={fieldErrors.passwordConfirmation}
         />
       </View>
 
@@ -275,7 +300,6 @@ export default function ResetPasswordScreen() {
         <AuthPrimaryButton
           label="Reset Password"
           showArrow
-          disabled={!canReset}
           loading={isResetting}
           onPress={() => void submitReset()}
         />

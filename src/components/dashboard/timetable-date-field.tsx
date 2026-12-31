@@ -78,6 +78,7 @@ type TimetableDateFieldProps = {
   onChange: (value: string) => void;
   minDate?: string;
   optional?: boolean;
+  error?: string | null;
 };
 
 export function TimetableDateField({
@@ -86,6 +87,7 @@ export function TimetableDateField({
   onChange,
   minDate,
   optional = false,
+  error,
 }: TimetableDateFieldProps) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
@@ -134,7 +136,7 @@ export function TimetableDateField({
           className="h-14 flex-row items-center gap-3 rounded-2xl border px-4 active:opacity-80"
           style={{
             backgroundColor: colors.surface,
-            borderColor: colors.border,
+            borderColor: error ? colors.error : colors.border,
           }}
         >
           <MaterialCommunityIcons
@@ -161,6 +163,15 @@ export function TimetableDateField({
             color={colors.textSubtle}
           />
         </Pressable>
+        {error ? (
+          <Text
+            accessibilityRole="alert"
+            className="text-[12px] leading-4"
+            style={{ color: colors.error, fontFamily: fontFamily.figtreeMedium }}
+          >
+            {error}
+          </Text>
+        ) : null}
       </View>
       <Modal
         animationType="fade"

@@ -14,6 +14,10 @@ export async function updateMyProfile(payload: UpdateUserProfilePayload) {
   return data.data;
 }
 
+export async function deleteMyAccount() {
+  await api.delete("/users/profile", { timeout: 20000 });
+}
+
 export type MyInstructorPhotoUploadUrl = {
   key: string;
   uploadUrl: string;
