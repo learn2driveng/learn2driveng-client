@@ -192,7 +192,7 @@ export default function BookingDetailScreen() {
           style={{ backgroundColor: colors.primary }}
         >
           <MaterialCommunityIcons
-            name="map-marker-radius"
+            name="share-variant"
             size={20}
             color={colors.onPrimary}
           />
@@ -203,7 +203,7 @@ export default function BookingDetailScreen() {
               fontFamily: fontFamily.figtreeBold,
             }}
           >
-            View live location
+            Share tracking link
           </Text>
         </Pressable>
       ) : null}

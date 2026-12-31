@@ -1,27 +1,42 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Image,
   Pressable,
   Text,
-  TextInput,
   View,
 } from "react-native";
 
 import { AuthDateOfBirthField } from "@/components/auth";
+import { FormField } from "@/components/common/form-field";
 import { useToast } from "@/components/common/toast";
 import { DashboardPageHeader, DashboardScreen } from "@/components/dashboard";
 import { fontFamily } from "@/constants/fonts";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
 import { createSchoolInstructor } from "@/lib/api";
 import { instructorUserToRosterItem } from "@/lib/school/map-api";
 import { uploadInstructorPhoto } from "@/lib/school/upload-instructor-photo";
-import { isValidEmail } from "@/lib/auth/validation";
+import {
+  isStrongPassword,
+  isValidEmail,
+  isValidNigerianPhone,
+  PASSWORD_REQUIREMENTS,
+} from "@/lib/auth/validation";
+import type { FieldErrors } from "@/lib/forms/field-errors";
 import { useSchoolOperationsStore } from "@/store/school-operations.store";
 import type { ApiError } from "@/types";
+
+type InviteField =
+  | "name"
+  | "email"
+  | "phone"
+  | "dateOfBirth"
+  | "temporaryPassword"
+  | "confirmTemporaryPassword";
 
 function splitName(fullName: string) {
   const parts = fullName.trim().split(/\s+/);
@@ -29,6 +44,83 @@ function splitName(fullName: string) {
     firstName: parts[0] ?? "",
     lastName: parts.slice(1).join(" "),
   };
+}
+
+function validateInviteForm(values: {
+  name: string;
+  email: string;
+  phone: string;
+  dateOfBirth: string;
+  temporaryPassword: string;
+  confirmTemporaryPassword: string;
+}): FieldErrors<InviteField> {
+  const errors: FieldErrors<InviteField> = {};
+  const { firstName, lastName } = splitName(values.name);
+
+  if (!values.name.trim()) {
+    errors.name = "Enter the instructor's full name.";
+  } else if (firstName.length < 2 || lastName.length < 2) {
+    errors.name = "Enter both a first name and a last name.";
+  }
+
+  if (!values.email.trim()) {
+    errors.email = "Enter the instructor's email address.";
+  } else if (!isValidEmail(values.email)) {
+    errors.email = "Enter a valid email address.";
+  }
+
+  if (!values.phone.trim()) {
+    errors.phone = "Enter the instructor's phone number.";
+  } else if (!isValidNigerianPhone(values.phone)) {
+    errors.phone = "Enter a valid Nigerian phone number.";
+  }
+
+  if (!values.dateOfBirth) {
+    errors.dateOfBirth = "Select the instructor's date of birth.";
+  }
+
+  if (!values.temporaryPassword) {
+    errors.temporaryPassword = "Enter a temporary password.";
+  } else if (!isStrongPassword(values.temporaryPassword)) {
+    errors.temporaryPassword = PASSWORD_REQUIREMENTS;
+  }
+
+  if (!values.confirmTemporaryPassword) {
+    errors.confirmTemporaryPassword = "Confirm the temporary password.";
+  } else if (values.temporaryPassword !== values.confirmTemporaryPassword) {
+    errors.confirmTemporaryPassword = "Passwords do not match.";
+  }
+
+  return errors;
+}
+
+function fieldErrorsFromApi(message: string): FieldErrors<InviteField> {
+  const errors: FieldErrors<InviteField> = {};
+
+  for (const part of message.split(",").map((item) => item.trim()).filter(Boolean)) {
+    const normalized = part.toLowerCase();
+    if (normalized.includes("email")) {
+      errors.email = part;
+    } else if (normalized.includes("phone")) {
+      errors.phone = part;
+    } else if (normalized.includes("confirm") || normalized.includes("match")) {
+      errors.confirmTemporaryPassword = part;
+    } else if (normalized.includes("password")) {
+      errors.temporaryPassword = part;
+    } else if (
+      normalized.includes("date of birth") ||
+      normalized.includes("dateofbirth")
+    ) {
+      errors.dateOfBirth = part;
+    } else if (
+      normalized.includes("first name") ||
+      normalized.includes("last name")
+    ) {
+      errors.name = part;
+    }
+  }
+
+  return errors;
 }
 
 export default function InviteInstructorScreen() {
@@ -52,32 +144,25 @@ export default function InviteInstructorScreen() {
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const { applyValidation, fieldErrors, refreshValidation, showFieldErrors } =
+    useSubmitValidation(validateInviteForm);
 
-  const { firstName, lastName } = splitName(name);
-  const canSendInvite = useMemo(
-    () =>
-      firstName.length >= 2 &&
-      lastName.length >= 2 &&
-      isValidEmail(email) &&
-      phone.trim().length >= 10 &&
-      Boolean(dateOfBirth) &&
-      temporaryPassword.length >= 8 &&
-      temporaryPassword === confirmTemporaryPassword,
-    [
-      confirmTemporaryPassword,
-      dateOfBirth,
-      email,
-      firstName.length,
-      lastName.length,
-      phone,
-      temporaryPassword,
-    ],
-  );
+  const currentValues = {
+    name,
+    email,
+    phone,
+    dateOfBirth,
+    temporaryPassword,
+    confirmTemporaryPassword,
+  };
 
   const sendInvite = async () => {
-    if (!canSendInvite || isSubmitting) return;
+    if (isSubmitting) return;
 
     setSubmitError(null);
+    if (!applyValidation(currentValues)) return;
+
+    const { firstName, lastName } = splitName(name);
     setIsSubmitting(true);
 
     try {
@@ -100,11 +185,18 @@ export default function InviteInstructorScreen() {
         });
       }
       upsertInstructor(instructorUserToRosterItem(instructor));
-      showToast("Instructor invite created successfully.");
       router.replace("/school/instructors");
+      showToast("Instructor invite sent successfully.");
     } catch (caught) {
       const error = caught as ApiError;
-      setSubmitError(error.message || "We could not invite this instructor.");
+      const message = error.message || "We could not invite this instructor.";
+      const apiFieldErrors = fieldErrorsFromApi(message);
+      if (Object.keys(apiFieldErrors).length > 0) {
+        showFieldErrors(apiFieldErrors);
+      } else {
+        setSubmitError(message);
+        showToast(message, "error");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -152,8 +244,9 @@ export default function InviteInstructorScreen() {
           fontFamily: fontFamily.figtreeMedium,
         }}
       >
-        Create an instructor account for your school. They receive a verification
-        email and can sign in with the temporary password you set here.
+        Create an instructor account for your school. They receive an email with
+        their sign-in credentials, then activate the account with a one-time
+        code.
       </Text>
 
       <View className="mt-7 gap-5">
@@ -204,100 +297,78 @@ export default function InviteInstructorScreen() {
             Use a clear head-and-shoulders photo. JPG, PNG, or WebP up to 5 MB.
           </Text>
         </View>
-        {[
-          {
-            label: "Full name",
-            value: name,
-            onChangeText: setName,
-            placeholder: "e.g. Tunde Balogun",
-            keyboardType: "default" as const,
-          },
-          {
-            label: "Email",
-            value: email,
-            onChangeText: setEmail,
-            placeholder: "instructor@school.com",
-            keyboardType: "email-address" as const,
-          },
-          {
-            label: "Phone",
-            value: phone,
-            onChangeText: setPhone,
-            placeholder: "+2348012345678",
-            keyboardType: "phone-pad" as const,
-          },
-        ].map((field) => (
-          <View key={field.label}>
-            <Text
-              className="mb-2 text-[11px] uppercase tracking-[1.4px]"
-              style={{
-                color: colors.textSubtle,
-                fontFamily: fontFamily.figtreeBold,
-              }}
-            >
-              {field.label}
-            </Text>
-            <TextInput
-              accessibilityLabel={field.label}
-              autoCapitalize={
-                field.keyboardType === "email-address" ? "none" : "words"
-              }
-              keyboardType={field.keyboardType}
-              onChangeText={field.onChangeText}
-              placeholder={field.placeholder}
-              placeholderTextColor={colors.textFaint}
-              value={field.value}
-              className="h-14 rounded-2xl border px-4 text-[15px]"
-              style={{
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                color: colors.text,
-                fontFamily: fontFamily.figtreeMedium,
-              }}
-            />
-          </View>
-        ))}
+        <FormField
+          label="Full name"
+          value={name}
+          autoCapitalize="words"
+          placeholder="e.g. Tunde Balogun"
+          error={fieldErrors.name}
+          onChangeText={(value) => {
+            setName(value);
+            refreshValidation({ ...currentValues, name: value });
+          }}
+        />
+        <FormField
+          label="Email"
+          value={email}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          placeholder="instructor@school.com"
+          error={fieldErrors.email}
+          onChangeText={(value) => {
+            setEmail(value);
+            refreshValidation({ ...currentValues, email: value });
+          }}
+        />
+        <FormField
+          label="Phone"
+          value={phone}
+          keyboardType="phone-pad"
+          autoCapitalize="none"
+          placeholder="+2348012345678"
+          error={fieldErrors.phone}
+          onChangeText={(value) => {
+            setPhone(value);
+            refreshValidation({ ...currentValues, phone: value });
+          }}
+        />
 
-        <AuthDateOfBirthField value={dateOfBirth} onChange={setDateOfBirth} />
+        <View>
+          <AuthDateOfBirthField
+            value={dateOfBirth}
+            error={fieldErrors.dateOfBirth}
+            onChange={(value) => {
+              setDateOfBirth(value);
+              refreshValidation({ ...currentValues, dateOfBirth: value });
+            }}
+          />
+        </View>
 
-        {[
-          {
-            label: "Temporary password",
-            value: temporaryPassword,
-            onChangeText: setTemporaryPassword,
-          },
-          {
-            label: "Confirm temporary password",
-            value: confirmTemporaryPassword,
-            onChangeText: setConfirmTemporaryPassword,
-          },
-        ].map((field) => (
-          <View key={field.label}>
-            <Text
-              className="mb-2 text-[11px] uppercase tracking-[1.4px]"
-              style={{
-                color: colors.textSubtle,
-                fontFamily: fontFamily.figtreeBold,
-              }}
-            >
-              {field.label}
-            </Text>
-            <TextInput
-              accessibilityLabel={field.label}
-              secureTextEntry
-              autoCapitalize="none"
-              onChangeText={field.onChangeText}
-              value={field.value}
-              className="h-14 rounded-2xl border px-4 text-[15px]"
-              style={{
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                color: colors.text,
-                fontFamily: fontFamily.figtreeMedium,
-              }}
-            />
-          </View>
-        ))}
+        <FormField
+          label="Temporary password"
+          value={temporaryPassword}
+          secureTextEntry
+          autoCapitalize="none"
+          error={fieldErrors.temporaryPassword}
+          onChangeText={(value) => {
+            setTemporaryPassword(value);
+            refreshValidation({ ...currentValues, temporaryPassword: value });
+          }}
+        />
+        <FormField
+          label="Confirm temporary password"
+          value={confirmTemporaryPassword}
+          secureTextEntry
+          autoCapitalize="none"
+          error={fieldErrors.confirmTemporaryPassword}
+          onChangeText={(value) => {
+            setConfirmTemporaryPassword(value);
+            refreshValidation({
+              ...currentValues,
+              confirmTemporaryPassword: value,
+            });
+          }}
+        />
       </View>
 
       <View
@@ -321,15 +392,12 @@ export default function InviteInstructorScreen() {
 
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled: !canSendInvite || isSubmitting }}
-        disabled={!canSendInvite || isSubmitting}
-        onPress={sendInvite}
+        accessibilityState={{ disabled: isSubmitting }}
+        disabled={isSubmitting}
+        onPress={() => void sendInvite()}
         className="mt-7 h-14 flex-row items-center justify-center gap-2 rounded-full active:opacity-80"
         style={{
-          backgroundColor:
-            canSendInvite && !isSubmitting
-              ? colors.primary
-              : colors.surfaceStrong,
+          backgroundColor: isSubmitting ? colors.surfaceStrong : colors.primary,
         }}
       >
         {isSubmitting ? (
@@ -339,7 +407,7 @@ export default function InviteInstructorScreen() {
             <Text
               className="text-[15px]"
               style={{
-                color: canSendInvite ? colors.onPrimary : colors.textSubtle,
+                color: colors.onPrimary,
                 fontFamily: fontFamily.figtreeBold,
               }}
             >
@@ -348,7 +416,7 @@ export default function InviteInstructorScreen() {
             <MaterialCommunityIcons
               name="send-outline"
               size={20}
-              color={canSendInvite ? colors.onPrimary : colors.textSubtle}
+              color={colors.onPrimary}
             />
           </>
         )}

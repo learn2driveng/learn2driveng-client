@@ -1,14 +1,9 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
+import { FormField } from "@/components/common/form-field";
 import {
   DashboardPageHeader,
   DashboardScreen,
@@ -18,12 +13,52 @@ import { useSurfaceStyles } from "@/components/common/surface";
 import { SchoolAvatar } from "@/components/school/school-avatar";
 import { fontFamily } from "@/constants/fonts";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
 import { updateMyDrivingSchool } from "@/lib/api";
+import { requiredText, type FieldErrors } from "@/lib/forms/field-errors";
 import { hydrateSchoolFromRecord } from "@/lib/school/hydrate-school-operations";
 import { uploadSchoolLogo } from "@/lib/school/upload-school-logo";
 import { useAuthStore } from "@/store/auth.store";
 import { useSchoolOperationsStore } from "@/store/school-operations.store";
 import type { ApiError } from "@/types";
+
+type SchoolProfileField =
+  | "name"
+  | "email"
+  | "phone"
+  | "primaryLocation"
+  | "address"
+  | "description";
+
+function validateSchoolProfile(values: {
+  name: string;
+  email: string;
+  phone: string;
+  primaryLocation: string;
+  address: string;
+  description: string;
+}): FieldErrors<SchoolProfileField> {
+  const errors: FieldErrors<SchoolProfileField> = {};
+  const nameError = requiredText(values.name, "Enter the marketplace display name.");
+  if (nameError) errors.name = nameError;
+  const emailError = requiredText(values.email, "Enter the operations email.");
+  if (emailError) errors.email = emailError;
+  const phoneError = requiredText(values.phone, "Enter the school phone number.");
+  if (phoneError) errors.phone = phoneError;
+  const locationError = requiredText(
+    values.primaryLocation,
+    "Enter the primary location.",
+  );
+  if (locationError) errors.primaryLocation = locationError;
+  const addressError = requiredText(values.address, "Enter the street address.");
+  if (addressError) errors.address = addressError;
+  const descriptionError = requiredText(
+    values.description,
+    "Enter a school description.",
+  );
+  if (descriptionError) errors.description = descriptionError;
+  return errors;
+}
 
 export default function SchoolProfileScreen() {
   const { colors } = useAppTheme();
@@ -46,10 +81,16 @@ export default function SchoolProfileScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const canSave =
-    [name, email, phone, primaryLocation, address, description].every(
-      (value) => value.trim().length > 0,
-    );
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation(validateSchoolProfile);
+  const currentValues = {
+    name,
+    email,
+    phone,
+    primaryLocation,
+    address,
+    description,
+  };
 
   const selectLogo = async (source: "camera" | "library") => {
     setSaveError(null);
@@ -106,38 +147,15 @@ export default function SchoolProfileScreen() {
     }
   };
 
-  const field = (
-    label: string,
+  const updateField = (
+    field: SchoolProfileField,
     value: string,
-    onChangeText: (value: string) => void,
-    multiline = false,
-  ) => (
-    <View>
-      <Text
-        className="mb-2 text-[10px] uppercase tracking-[1.2px]"
-        style={{ color: colors.textMuted, fontFamily: fontFamily.figtreeBold }}
-      >
-        {label}
-      </Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        multiline={multiline}
-        onChangeText={(nextValue) => {
-          onChangeText(nextValue);
-          setSaved(false);
-        }}
-        className={`rounded-2xl border px-4 text-[14px] ${multiline ? "min-h-28 py-4" : "h-14"}`}
-        style={{
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-          color: colors.text,
-          fontFamily: fontFamily.figtreeMedium,
-          textAlignVertical: multiline ? "top" : "center",
-        }}
-      />
-    </View>
-  );
+    setter: (value: string) => void,
+  ) => {
+    setter(value);
+    setSaved(false);
+    refreshValidation({ ...currentValues, [field]: value });
+  };
 
   return (
     <DashboardScreen header={<DashboardPageHeader title="School profile" />}>
@@ -409,8 +427,21 @@ export default function SchoolProfileScreen() {
               JPG, PNG, or WebP up to 5 MB. Your logo appears in school discovery.
             </Text>
           </View>
-          {field("Marketplace display name", name, setName)}
-          {field("About the school", description, setDescription, true)}
+          <FormField
+            label="Marketplace display name"
+            value={name}
+            error={fieldErrors.name}
+            onChangeText={(value) => updateField("name", value, setName)}
+          />
+          <FormField
+            label="About the school"
+            value={description}
+            error={fieldErrors.description}
+            multiline
+            onChangeText={(value) =>
+              updateField("description", value, setDescription)
+            }
+          />
         </View>
       </View>
 
@@ -420,19 +451,42 @@ export default function SchoolProfileScreen() {
           className="gap-5 mt-4 p-4 border rounded-3xl"
           style={surfaces.card}
         >
-          {field("Operations email", email, setEmail)}
-          {field("Phone number", phone, setPhone)}
-          {field("Primary location", primaryLocation, setPrimaryLocation)}
-          {field("Street address", address, setAddress)}
+          <FormField
+            label="Operations email"
+            value={email}
+            error={fieldErrors.email}
+            onChangeText={(value) => updateField("email", value, setEmail)}
+          />
+          <FormField
+            label="Phone number"
+            value={phone}
+            error={fieldErrors.phone}
+            onChangeText={(value) => updateField("phone", value, setPhone)}
+          />
+          <FormField
+            label="Primary location"
+            value={primaryLocation}
+            error={fieldErrors.primaryLocation}
+            onChangeText={(value) =>
+              updateField("primaryLocation", value, setPrimaryLocation)
+            }
+          />
+          <FormField
+            label="Street address"
+            value={address}
+            error={fieldErrors.address}
+            onChangeText={(value) => updateField("address", value, setAddress)}
+          />
         </View>
       </View>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled: !canSave || saved || isSaving }}
-        disabled={!canSave || saved || isSaving}
+        accessibilityState={{ disabled: saved || isSaving }}
+        disabled={saved || isSaving}
         onPress={async () => {
-          if (!canSave || saved || isSaving) return;
+          if (saved || isSaving) return;
+          if (!applyValidation(currentValues)) return;
 
           setSaveError(null);
           setIsSaving(true);
@@ -470,9 +524,7 @@ export default function SchoolProfileScreen() {
         className="flex-row justify-center items-center gap-2 active:opacity-80 mt-8 rounded-2xl h-14"
         style={{
           backgroundColor:
-            canSave && !saved && !isSaving
-              ? colors.primary
-              : colors.surfaceStrong,
+            !saved && !isSaving ? colors.primary : colors.surfaceStrong,
         }}
       >
         {isSaving ? (
@@ -482,12 +534,12 @@ export default function SchoolProfileScreen() {
             <MaterialCommunityIcons
               name={saved ? "check" : "content-save-outline"}
               size={20}
-              color={canSave && !saved ? colors.onPrimary : colors.textSubtle}
+              color={!saved ? colors.onPrimary : colors.textSubtle}
             />
             <Text
               className="text-[15px]"
               style={{
-                color: canSave && !saved ? colors.onPrimary : colors.textSubtle,
+                color: !saved ? colors.onPrimary : colors.textSubtle,
                 fontFamily: fontFamily.figtreeBold,
               }}
             >

@@ -165,8 +165,8 @@ export default function StudentDashboardScreen() {
       {activeLesson ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Active lesson with ${activeLesson.instructor}. View live instructor location.`}
-          accessibilityHint="Opens the live lesson map"
+          accessibilityLabel={`Active lesson with ${activeLesson.instructor}. Share a tracking link.`}
+          accessibilityHint="Opens the family tracking share screen"
           onPress={() =>
             router.navigate({
               pathname: "/student/sessions/[bookingId]/live-location",
@@ -197,7 +197,7 @@ export default function StudentDashboardScreen() {
                 className="font-figtree-bold text-[10px]"
                 style={{ color: colors.contrastText }}
               >
-                Live tracking
+                Share link
               </Text>
             </View>
           </View>
@@ -221,7 +221,7 @@ export default function StudentDashboardScreen() {
               className="font-figtree-bold text-[13px]"
               style={{ color: colors.contrastText }}
             >
-              View live location
+              Share tracking link
             </Text>
             <MaterialCommunityIcons
               name="arrow-right"
@@ -435,15 +435,18 @@ export default function StudentDashboardScreen() {
           actionLabel="View progress"
           onActionPress={() => router.navigate("/student/progress")}
         />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="View training progress"
-          onPress={() => router.navigate("/student/progress")}
-          className="mt-4 rounded-[28px] border p-5 active:opacity-80"
+        <View
+          className="mt-4 rounded-[28px] border p-5"
           style={surfaces.card}
         >
           <View className="flex-row">
-            <View className="flex-1 items-center px-1">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${totalRemainingSessions} lessons available`}
+              accessibilityHint="Opens your packages and remaining lessons"
+              onPress={() => router.navigate("/student/sessions")}
+              className="flex-1 items-center px-1 active:opacity-70"
+            >
               <Text
                 className="font-figtree-bold text-[24px]"
                 style={{ color: colors.text }}
@@ -456,9 +459,15 @@ export default function StudentDashboardScreen() {
               >
                 Available
               </Text>
-            </View>
+            </Pressable>
             <View className="w-px" style={{ backgroundColor: colors.border }} />
-            <View className="flex-1 items-center px-1">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${progressSummary.completedLessons} lessons completed`}
+              accessibilityHint="Opens completed lesson history"
+              onPress={() => router.navigate("/student/progress/history")}
+              className="flex-1 items-center px-1 active:opacity-70"
+            >
               <Text
                 className="font-figtree-bold text-[24px]"
                 style={{ color: colors.text }}
@@ -471,9 +480,15 @@ export default function StudentDashboardScreen() {
               >
                 Completed
               </Text>
-            </View>
+            </Pressable>
             <View className="w-px" style={{ backgroundColor: colors.border }} />
-            <View className="flex-1 items-center px-1">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${progressSummary.drivingTime} driving time`}
+              accessibilityHint="Opens training progress"
+              onPress={() => router.navigate("/student/progress")}
+              className="flex-1 items-center px-1 active:opacity-70"
+            >
               <Text
                 className="font-figtree-bold text-[24px]"
                 style={{ color: colors.text }}
@@ -486,7 +501,7 @@ export default function StudentDashboardScreen() {
               >
                 Driving time
               </Text>
-            </View>
+            </Pressable>
           </View>
           <View
             className="mt-5 h-2 overflow-hidden rounded-full"
@@ -500,7 +515,7 @@ export default function StudentDashboardScreen() {
               }}
             />
           </View>
-        </Pressable>
+        </View>
       </View>
 
       {hasPackages && currentPackage ? (

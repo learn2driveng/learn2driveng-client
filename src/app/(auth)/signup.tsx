@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import {
@@ -12,15 +12,81 @@ import {
   AuthPrimaryButton,
   AuthScreen,
 } from "@/components/auth";
+import { FormFieldError } from "@/components/common/form-field-error";
 import { useGoogleAuth } from "@/features/auth";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
 import { registerAccount } from "@/lib/api";
 import {
   isStrongPassword,
   isValidEmail,
+  isValidNigerianPhone,
   PASSWORD_REQUIREMENTS,
 } from "@/lib/auth/validation";
+import type { FieldErrors } from "@/lib/forms/field-errors";
 import type { ApiError } from "@/types";
+
+type SignupField =
+  | "fullName"
+  | "email"
+  | "phone"
+  | "dateOfBirth"
+  | "password"
+  | "acceptTerms";
+
+function splitName(fullName: string) {
+  const parts = fullName.trim().split(/\s+/);
+  return {
+    firstName: parts[0] ?? "",
+    lastName: parts.slice(1).join(" "),
+  };
+}
+
+function validateSignup(values: {
+  fullName: string;
+  email: string;
+  phone: string;
+  dateOfBirth: string;
+  password: string;
+  acceptTerms: boolean;
+}): FieldErrors<SignupField> {
+  const errors: FieldErrors<SignupField> = {};
+  const { firstName, lastName } = splitName(values.fullName);
+
+  if (!values.fullName.trim()) {
+    errors.fullName = "Enter your full name.";
+  } else if (firstName.length < 2 || lastName.length < 2) {
+    errors.fullName = "Enter both a first name and a last name.";
+  }
+
+  if (!values.email.trim()) {
+    errors.email = "Enter your email address.";
+  } else if (!isValidEmail(values.email)) {
+    errors.email = "Enter a valid email address.";
+  }
+
+  if (!values.phone.trim()) {
+    errors.phone = "Enter your phone number.";
+  } else if (!isValidNigerianPhone(values.phone)) {
+    errors.phone = "Enter a valid Nigerian phone number.";
+  }
+
+  if (!values.dateOfBirth) {
+    errors.dateOfBirth = "Select your date of birth.";
+  }
+
+  if (!values.password) {
+    errors.password = "Create a password.";
+  } else if (!isStrongPassword(values.password)) {
+    errors.password = PASSWORD_REQUIREMENTS;
+  }
+
+  if (!values.acceptTerms) {
+    errors.acceptTerms = "Accept the Terms of Service and Privacy Policy.";
+  }
+
+  return errors;
+}
 
 export default function SignupScreen() {
   const router = useRouter();
@@ -38,30 +104,27 @@ export default function SignupScreen() {
     "learner",
     returnTo,
   );
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation(validateSignup);
 
-  const name = useMemo(() => {
-    const parts = fullName.trim().split(/\s+/);
-    return {
-      firstName: parts[0] ?? "",
-      lastName: parts.slice(1).join(" "),
-    };
-  }, [fullName]);
-  const canSubmit =
-    name.firstName.length >= 2 &&
-    name.lastName.length >= 2 &&
-    isValidEmail(email) &&
-    phone.trim().length > 0 &&
-    Boolean(dateOfBirth) &&
-    isStrongPassword(password) &&
-    acceptTerms;
+  const currentValues = {
+    fullName,
+    email,
+    phone,
+    dateOfBirth,
+    password,
+    acceptTerms,
+  };
 
   const handleCreateAccount = async () => {
+    if (!applyValidation(currentValues) || isSigningUp) return;
+
     setSignupError(null);
     setIsSigningUp(true);
 
     try {
       await registerAccount({
-        ...name,
+        ...splitName(fullName),
         email: email.trim(),
         phone: phone.trim(),
         dateOfBirth: dateOfBirth.trim(),
@@ -118,7 +181,11 @@ export default function SignupScreen() {
             placeholder="Enter your full name"
             returnKeyType="next"
             value={fullName}
-            onChangeText={setFullName}
+            onChangeText={(value) => {
+              setFullName(value);
+              refreshValidation({ ...currentValues, fullName: value });
+            }}
+            error={fieldErrors.fullName}
           />
           <AuthField
             label="EMAIL ADDRESS"
@@ -129,12 +196,11 @@ export default function SignupScreen() {
             placeholder="name@example.com"
             returnKeyType="next"
             value={email}
-            onChangeText={setEmail}
-            error={
-              email && !isValidEmail(email)
-                ? "Enter a valid email address."
-                : null
-            }
+            onChangeText={(value) => {
+              setEmail(value);
+              refreshValidation({ ...currentValues, email: value });
+            }}
+            error={fieldErrors.email}
           />
           <AuthField
             label="PHONE NUMBER"
@@ -144,9 +210,20 @@ export default function SignupScreen() {
             placeholder="+234 000 000 0000"
             returnKeyType="next"
             value={phone}
-            onChangeText={setPhone}
+            onChangeText={(value) => {
+              setPhone(value);
+              refreshValidation({ ...currentValues, phone: value });
+            }}
+            error={fieldErrors.phone}
           />
-          <AuthDateOfBirthField value={dateOfBirth} onChange={setDateOfBirth} />
+          <AuthDateOfBirthField
+            value={dateOfBirth}
+            error={fieldErrors.dateOfBirth}
+            onChange={(value) => {
+              setDateOfBirth(value);
+              refreshValidation({ ...currentValues, dateOfBirth: value });
+            }}
+          />
           <AuthField
             label="CREATE PASSWORD"
             icon="lock"
@@ -155,25 +232,32 @@ export default function SignupScreen() {
             autoComplete="new-password"
             placeholder="••••••••"
             value={password}
-            onChangeText={setPassword}
-            error={
-              password && !isStrongPassword(password)
-                ? PASSWORD_REQUIREMENTS
-                : null
-            }
+            onChangeText={(value) => {
+              setPassword(value);
+              refreshValidation({ ...currentValues, password: value });
+            }}
+            error={fieldErrors.password}
           />
         </View>
 
         <Pressable
           accessibilityRole="checkbox"
           accessibilityState={{ checked: acceptTerms }}
-          onPress={() => setAcceptTerms((accepted) => !accepted)}
+          onPress={() => {
+            const nextAccepted = !acceptTerms;
+            setAcceptTerms(nextAccepted);
+            refreshValidation({ ...currentValues, acceptTerms: nextAccepted });
+          }}
           className="mt-4 flex-row items-start active:opacity-70"
         >
           <View
             className="mt-0.5 h-5 w-5 items-center justify-center rounded-md border"
             style={{
-              borderColor: acceptTerms ? colors.primary : colors.border,
+              borderColor: fieldErrors.acceptTerms
+                ? colors.error
+                : acceptTerms
+                  ? colors.primary
+                  : colors.border,
               backgroundColor: acceptTerms ? colors.primary : colors.surface,
             }}
           >
@@ -192,11 +276,11 @@ export default function SignupScreen() {
             I agree to the Terms of Service and Privacy Policy.
           </Text>
         </Pressable>
+        <FormFieldError message={fieldErrors.acceptTerms} />
 
         <View className="mt-5">
           <AuthPrimaryButton
             label="Create Account"
-            disabled={!canSubmit}
             loading={isSigningUp}
             onPress={() => void handleCreateAccount()}
           />

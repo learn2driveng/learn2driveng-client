@@ -8,7 +8,7 @@ import { useToast } from "@/components/common/toast";
 import { ThemeSelector } from "@/components/common/theme-selector";
 import { useSurfaceStyles } from "@/components/common/surface";
 import { DashboardScreen, SettingsRow } from "@/components/dashboard";
-import { useLogout } from "@/features/auth";
+import { DeleteAccountSection, useLogout } from "@/features/auth";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import {
   fetchMyInstructorPhotoSubmission,
@@ -326,6 +326,7 @@ export default function InstructorProfileScreen() {
           onPress={() => void logout()}
         />
       </View>
+      <DeleteAccountSection />
     </DashboardScreen>
   );
 }

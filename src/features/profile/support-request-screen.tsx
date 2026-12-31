@@ -1,27 +1,47 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
+import { FormField } from "@/components/common/form-field";
 import { DashboardPageHeader, DashboardScreen } from "@/components/dashboard";
-import { fontFamily } from "@/constants/fonts";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
 import { useSafeBack } from "@/lib/navigation/use-safe-back";
 import {
   createSupportRequest,
   type SupportRequestContext,
 } from "@/lib/api/support";
+import { requiredText, type FieldErrors } from "@/lib/forms/field-errors";
 import type { ApiError } from "@/types";
 
 type SupportRequestScreenProps = {
   backHref?: "/student/profile/help" | "/instructor/profile/help";
 };
+
+type SupportField = "subject" | "message";
+
+function validateSupport(values: {
+  subject: string;
+  message: string;
+}): FieldErrors<SupportField> {
+  const errors: FieldErrors<SupportField> = {};
+  const subjectError = requiredText(
+    values.subject,
+    "Enter a subject.",
+    3,
+    "Enter a subject with at least 3 characters.",
+  );
+  if (subjectError) errors.subject = subjectError;
+  const messageError = requiredText(
+    values.message,
+    "Enter the details of your request.",
+    10,
+    "Enter at least 10 characters so we can investigate.",
+  );
+  if (messageError) errors.message = messageError;
+  return errors;
+}
 
 export function SupportRequestScreen({ backHref }: SupportRequestScreenProps) {
   const router = useRouter();
@@ -36,10 +56,12 @@ export function SupportRequestScreen({ backHref }: SupportRequestScreenProps) {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canSubmit = subject.trim().length >= 3 && message.trim().length >= 10;
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation(validateSupport);
 
   const submit = async () => {
-    if (!canSubmit || submitting) return;
+    if (submitting) return;
+    if (!applyValidation({ subject, message })) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -138,53 +160,33 @@ export function SupportRequestScreen({ backHref }: SupportRequestScreenProps) {
             : "Tell us what you need help with and provide enough detail to investigate."}
       </Text>
 
-      <Text
-        className="mb-2 mt-8 ml-1 font-figtree-bold text-[11px] tracking-[1.2px]"
-        style={{ color: colors.textSubtle }}
-      >
-        SUBJECT
-      </Text>
-      <TextInput
-        accessibilityLabel="Subject"
-        value={subject}
-        onChangeText={setSubject}
-        placeholder={
-          isProblemReport
-            ? "Briefly describe the problem"
-            : "What do you need help with?"
-        }
-        placeholderTextColor={colors.textFaint}
-        className="h-14 rounded-2xl border px-4 text-[14px]"
-        style={{
-          color: colors.text,
-          borderColor: colors.border,
-          backgroundColor: colors.surface,
-          fontFamily: fontFamily.figtree,
-        }}
-      />
-
-      <Text
-        className="mb-2 mt-6 ml-1 font-figtree-bold text-[11px] tracking-[1.2px]"
-        style={{ color: colors.textSubtle }}
-      >
-        DETAILS
-      </Text>
-      <TextInput
-        accessibilityLabel="Details"
-        value={message}
-        onChangeText={setMessage}
-        placeholder="Add the details here"
-        placeholderTextColor={colors.textFaint}
-        multiline
-        textAlignVertical="top"
-        className="min-h-[160px] rounded-2xl border px-4 py-4 text-[14px]"
-        style={{
-          color: colors.text,
-          borderColor: colors.border,
-          backgroundColor: colors.surface,
-          fontFamily: fontFamily.figtree,
-        }}
-      />
+      <View className="mt-8 gap-6">
+        <FormField
+          label="Subject"
+          value={subject}
+          error={fieldErrors.subject}
+          placeholder={
+            isProblemReport
+              ? "Briefly describe the problem"
+              : "What do you need help with?"
+          }
+          onChangeText={(value) => {
+            setSubject(value);
+            refreshValidation({ subject: value, message });
+          }}
+        />
+        <FormField
+          label="Details"
+          value={message}
+          error={fieldErrors.message}
+          placeholder="Add the details here"
+          multiline
+          onChangeText={(value) => {
+            setMessage(value);
+            refreshValidation({ subject, message: value });
+          }}
+        />
+      </View>
 
       <View
         className="mt-5 flex-row items-start gap-3 rounded-2xl p-4"
@@ -217,14 +219,14 @@ export function SupportRequestScreen({ backHref }: SupportRequestScreenProps) {
       <Pressable
         accessibilityRole="button"
         accessibilityState={{
-          disabled: !canSubmit || submitting,
+          disabled: submitting,
           busy: submitting,
         }}
-        disabled={!canSubmit || submitting}
+        disabled={submitting}
         onPress={() => void submit()}
         className="mt-7 h-14 items-center justify-center rounded-2xl active:opacity-80"
         style={{
-          backgroundColor: canSubmit ? colors.primary : colors.surfaceStrong,
+          backgroundColor: submitting ? colors.surfaceStrong : colors.primary,
         }}
       >
         {submitting ? (
@@ -232,7 +234,7 @@ export function SupportRequestScreen({ backHref }: SupportRequestScreenProps) {
         ) : (
           <Text
             className="font-figtree-bold text-[15px]"
-            style={{ color: canSubmit ? colors.onPrimary : colors.textSubtle }}
+            style={{ color: colors.onPrimary }}
           >
             {isProblemReport ? "Submit report" : "Submit request"}
           </Text>

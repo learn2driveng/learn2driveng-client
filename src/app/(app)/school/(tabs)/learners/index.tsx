@@ -76,34 +76,49 @@ export default function SchoolLearnersScreen() {
       <HeroSurface className="mt-7 overflow-hidden rounded-[28px] p-5">
         <View className="flex-row items-center justify-between gap-4">
           <View className="flex-1">
-            <Text
-              className="text-[11px] uppercase tracking-[1px]"
-              style={{
-                color: colors.contrastMuted,
-                fontFamily: fontFamily.figtreeBold,
-              }}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${activeLearners.length} active learners`}
+              onPress={() => setFilter("active")}
+              className="active:opacity-80"
             >
-              Active learners
-            </Text>
-            <Text
-              className="mt-1 text-[32px] leading-9"
-              style={{
-                color: colors.contrastText,
-                fontFamily: fontFamily.figtreeBold,
-              }}
+              <Text
+                className="text-[11px] uppercase tracking-[1px]"
+                style={{
+                  color: colors.contrastMuted,
+                  fontFamily: fontFamily.figtreeBold,
+                }}
+              >
+                Active learners
+              </Text>
+              <Text
+                className="mt-1 text-[32px] leading-9"
+                style={{
+                  color: colors.contrastText,
+                  fontFamily: fontFamily.figtreeBold,
+                }}
+              >
+                {activeLearners.length}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${pendingAssignments.length} assessments awaiting completion`}
+              accessibilityHint="Opens learner assessments"
+              onPress={() => router.push("/school/learners/assessments")}
+              className="mt-2 self-start active:opacity-80"
             >
-              {activeLearners.length}
-            </Text>
-            <Text
-              className="mt-2 text-[11px]"
-              style={{
-                color: colors.contrastMuted,
-                fontFamily: fontFamily.figtreeMedium,
-              }}
-            >
-              {pendingAssignments.length} assessment
-              {pendingAssignments.length === 1 ? "" : "s"} awaiting completion
-            </Text>
+              <Text
+                className="text-[11px]"
+                style={{
+                  color: colors.contrastMuted,
+                  fontFamily: fontFamily.figtreeMedium,
+                }}
+              >
+                {pendingAssignments.length} assessment
+                {pendingAssignments.length === 1 ? "" : "s"} awaiting completion
+              </Text>
+            </Pressable>
           </View>
           <Pressable
             accessibilityRole="button"

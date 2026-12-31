@@ -19,6 +19,7 @@ export function AuthDateOfBirthField({
   value,
   onChange,
   label = "DATE OF BIRTH",
+  error,
 }: AuthDateOfBirthFieldProps) {
   const { colors, scheme } = useAppTheme();
 
@@ -33,7 +34,7 @@ export function AuthDateOfBirthField({
       <View
         className="h-16 flex-row items-center border px-5"
         style={{
-          borderColor: colors.border,
+          borderColor: error ? colors.error : colors.border,
           backgroundColor: colors.surface,
           borderRadius: borderRadius.button,
         }}
@@ -66,6 +67,15 @@ export function AuthDateOfBirthField({
           }}
         />
       </View>
+      {error ? (
+        <Text
+          accessibilityRole="alert"
+          className="ml-1 mt-2 font-figtree-medium text-[13px]"
+          style={{ color: colors.error }}
+        >
+          {error}
+        </Text>
+      ) : null}
     </View>
   );
 }

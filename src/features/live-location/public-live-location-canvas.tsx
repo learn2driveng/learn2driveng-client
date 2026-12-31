@@ -1,5 +1,15 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { useState } from "react";
+import {
+  LayoutAnimation,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  UIManager,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppLogo } from "@/components/common/app-logo";
@@ -27,6 +37,13 @@ type PublicLiveLocationCanvasProps = {
   onReconnect: () => void;
 };
 
+if (
+  Platform.OS === "android" &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
 export function PublicLiveLocationCanvas({
   share,
   status,
@@ -40,6 +57,11 @@ export function PublicLiveLocationCanvas({
   const panelLeft = (width - panelWidth) / 2;
   const location = share?.location;
   const isLive = status === "live";
+  const [detailsExpanded, setDetailsExpanded] = useState(true);
+  const toggleDetails = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setDetailsExpanded((current) => !current);
+  };
   const statusLabel = isLive
     ? "Live lesson"
     : status === "reconnecting"
@@ -115,85 +137,144 @@ export function PublicLiveLocationCanvas({
             width: panelWidth,
             backgroundColor: colors.surface,
             borderColor: colors.border,
-            maxHeight: Math.max(220, Math.min(360, height * 0.43)),
+            maxHeight: detailsExpanded
+              ? Math.max(220, Math.min(360, height * 0.43))
+              : undefined,
           }}
         >
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ padding: 20 }}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              detailsExpanded
+                ? "Collapse lesson details"
+                : "Show lesson details"
+            }
+            accessibilityState={{ expanded: detailsExpanded }}
+            onPress={toggleDetails}
+            className="px-5 pb-3 pt-3 active:opacity-80"
           >
-            <Text
-              className="font-figtree-bold text-[19px] leading-6"
-              style={{ color: colors.text }}
-            >
-              {share.title}
-            </Text>
-            <Text
-              className="mt-1 font-figtree-medium text-[12px] leading-5"
-              style={{ color: colors.textMuted }}
-            >
-              {formatTrackedVehicle(share.vehicle)}
-            </Text>
-            <View className="mt-4 flex-row items-start gap-3">
-              <View
-                className="h-10 w-10 items-center justify-center rounded-full"
-                style={{ backgroundColor: colors.surfaceStrong }}
-              >
-                <MaterialCommunityIcons
-                  name="map-marker-outline"
-                  size={21}
-                  color={colors.primary}
-                />
-              </View>
+            <View
+              className="mb-3 h-1 w-10 self-center rounded-full"
+              style={{ backgroundColor: colors.border }}
+            />
+            <View className="flex-row items-center gap-3">
               <View className="flex-1">
                 <Text
                   className="font-figtree-bold text-[10px] uppercase tracking-wide"
                   style={{ color: colors.textSubtle }}
                 >
-                  Current location
+                  Lesson details
                 </Text>
                 <Text
-                  className="mt-1 font-figtree-medium text-[13px] leading-5"
+                  className="mt-1 font-figtree-bold text-[17px] leading-6"
                   style={{ color: colors.text }}
+                  numberOfLines={detailsExpanded ? 2 : 1}
                 >
-                  {location
-                    ? formatLiveLocation(location)
-                    : "Waiting for the instructor’s location…"}
+                  {share.title}
                 </Text>
+                {!detailsExpanded ? (
+                  <Text
+                    className="mt-1 font-figtree-medium text-[12px] leading-5"
+                    style={{ color: colors.textMuted }}
+                    numberOfLines={1}
+                  >
+                    {location
+                      ? formatLiveLocation(location)
+                      : formatTrackedVehicle(share.vehicle)}
+                  </Text>
+                ) : null}
+              </View>
+              <View
+                className="h-11 w-11 items-center justify-center rounded-full"
+                style={{ backgroundColor: colors.surfaceStrong }}
+              >
+                <MaterialCommunityIcons
+                  name={detailsExpanded ? "chevron-down" : "chevron-up"}
+                  size={24}
+                  color={colors.text}
+                />
               </View>
             </View>
-            <Text
-              className="mt-3 font-figtree text-[11px]"
-              style={{ color: colors.textMuted }}
+          </Pressable>
+          {detailsExpanded ? (
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{
+                paddingHorizontal: 20,
+                paddingBottom: 20,
+              }}
             >
-              {location
-                ? `Updated ${new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit", second: "2-digit" }).format(new Date(location.recordedAt))}`
-                : "Connecting to the instructor’s location…"}
-            </Text>
-            {connectionError && !isLive ? (
               <Text
-                className="mt-2 font-figtree-medium text-[11px] leading-4"
-                style={{ color: colors.error }}
+                className="font-figtree-medium text-[12px] leading-5"
+                style={{ color: colors.textMuted }}
               >
-                {connectionError}
+                {formatTrackedVehicle(share.vehicle)}
               </Text>
-            ) : null}
-            {status === "unavailable" ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={onReconnect}
-                className="mt-4 h-11 items-center justify-center rounded-full"
-                style={{ backgroundColor: colors.primary }}
-              >
-                <Text
-                  className="font-figtree-bold text-[12px]"
-                  style={{ color: colors.onPrimary }}
+              <View className="mt-4 flex-row items-start gap-3">
+                <View
+                  className="h-10 w-10 items-center justify-center rounded-full"
+                  style={{ backgroundColor: colors.surfaceStrong }}
                 >
-                  Reconnect
+                  <MaterialCommunityIcons
+                    name="map-marker-outline"
+                    size={21}
+                    color={colors.primary}
+                  />
+                </View>
+                <View className="flex-1">
+                  <Text
+                    className="font-figtree-bold text-[10px] uppercase tracking-wide"
+                    style={{ color: colors.textSubtle }}
+                  >
+                    Current location
+                  </Text>
+                  <Text
+                    className="mt-1 font-figtree-medium text-[13px] leading-5"
+                    style={{ color: colors.text }}
+                  >
+                    {location
+                      ? formatLiveLocation(location)
+                      : "Waiting for the instructor’s location…"}
+                  </Text>
+                </View>
+              </View>
+              <Text
+                className="mt-3 font-figtree text-[11px]"
+                style={{ color: colors.textMuted }}
+              >
+                {location
+                  ? `Updated ${new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit", second: "2-digit" }).format(new Date(location.recordedAt))}`
+                  : "Connecting to the instructor’s location…"}
+              </Text>
+              {connectionError && !isLive ? (
+                <Text
+                  className="mt-2 font-figtree-medium text-[11px] leading-4"
+                  style={{ color: colors.error }}
+                >
+                  {connectionError}
                 </Text>
-              </Pressable>
-            ) : null}
-          </ScrollView>
+              ) : null}
+              {status === "unavailable" ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={onReconnect}
+                  className="mt-4 h-11 items-center justify-center"
+                  style={{
+                    backgroundColor: colors.primary,
+                    borderRadius: 50,
+                    overflow: "hidden",
+                  }}
+                >
+                  <Text
+                    className="font-figtree-bold text-[12px]"
+                    style={{ color: colors.onPrimary }}
+                  >
+                    Reconnect
+                  </Text>
+                </Pressable>
+              ) : null}
+            </ScrollView>
+          ) : null}
         </View>
       ) : null}
     </View>

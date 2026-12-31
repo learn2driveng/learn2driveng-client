@@ -1,9 +1,9 @@
-import { useRef, type ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import type { ReactNode } from "react";
+import { Platform, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAppTheme } from "@/hooks/use-app-theme";
-import { useKeepFocusedInputVisible } from "@/hooks/use-keep-focused-input-visible";
 
 type AuthScreenProps = {
   children: ReactNode;
@@ -18,24 +18,23 @@ export function AuthScreen({
 }: AuthScreenProps) {
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
-  const scrollViewRef = useRef<ScrollView>(null);
-  const keepFocusedInputVisible = useKeepFocusedInputVisible(scrollViewRef);
 
   return (
-    <KeyboardAvoidingView
+    <View
       className="flex-1"
       style={{ backgroundColor: colors.background, paddingTop: insets.top }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <ScrollView
-        ref={scrollViewRef}
+      <KeyboardAwareScrollView
+        bottomOffset={24}
+        mode="layout"
         scrollEnabled={scrollEnabled}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-        onFocus={keepFocusedInputVisible}
         showsVerticalScrollIndicator={false}
-        contentContainerClassName="flex-grow items-center px-7"
         contentContainerStyle={{
+          flexGrow: 1,
+          alignItems: "center",
+          paddingHorizontal: 28,
           paddingTop: 24,
           paddingBottom: insets.bottom + 24,
         }}
@@ -46,7 +45,7 @@ export function AuthScreen({
         >
           {children}
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   );
 }

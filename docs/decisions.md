@@ -86,12 +86,16 @@ Explore tab. This prevents transaction screens from becoming tab-owned routes.
 **Status:** Accepted  
 **Date:** 2025-06-15
 
-**Decision:** Access + refresh JWT pair stored in `expo-secure-store`. Axios/fetch interceptor attaches Bearer token and handles 401 refresh flow.
+**Decision:** Access + refresh JWT pair stored in `expo-secure-store`. Axios/fetch interceptor attaches Bearer token and handles 401 refresh flow. After a successful password login or signup email-verification step, the API withholds tokens until the user enters a login MFA code sent to their email. Google SSO issues a session immediately. An invited instructor receives a credentials email, then activates the account with a single email OTP; that activation issues a session without a second MFA code. Later instructor password logins still require MFA. Refresh does not re-challenge.
 
 **Consequences:**
 
 - No tokens in Zustand persistence (memory only during session)
 - Logout clears secure store and query cache
+- Password login and post-signup verification routes open `/(auth)/verify-mfa` before a session is created
+- Google sign-in and Google account creation skip the extra MFA screen
+- Instructor first-login activation uses one OTP and then creates the session
+- Pending MFA challenge state lives in Zustand only for the in-progress sign-in; tokens are stored only after MFA succeeds
 
 ---
 
@@ -292,8 +296,31 @@ Stored in `src/types/auth.ts`. Must match backend enum exactly.
 
 ---
 
+## ADR-014: Submit-time form validation and keyboard-aware forms
+
+**Status:** Accepted  
+**Date:** 2026-12-30
+
+**Context:** Forms previously mixed live errors, disabled submit buttons, and form-level messages. Keyboard handling used `KeyboardAvoidingView` plus a custom scroll helper, which did not keep focused fields visible consistently on Android and iOS.
+
+**Decision:**
+
+- Every submit form validates on submit. Invalid fields show a red border and an error message below the field. After the first submit, fields revalidate as the user edits.
+- Submit stays enabled except while the request is in flight, or when an edit screen has no unsaved changes.
+- Shared helpers live in `src/hooks/use-submit-validation.ts`, `src/lib/forms/field-errors.ts`, and `src/components/common/form-field.tsx`.
+- `react-native-keyboard-controller` (Expo SDK 56 recommended `1.21.6`) wraps the app in `KeyboardProvider`. Auth and dashboard screens use `KeyboardAwareScrollView` so the focused field stays above the keyboard.
+
+**Consequences:**
+
+- Native rebuild is required after installing the keyboard controller.
+- Search-only fields are not treated as submit forms.
+- React Hook Form and Zod remain the long-term form stack once they are added; current screens keep `useState` with the shared submit-validation pattern.
+
+---
+
 ## Change Log
 
 | Date       | ADR | Change                          |
 | ---------- | --- | ------------------------------- |
 | 2025-06-15 | All | Initial ADRs from project setup |
+| 2026-12-30 | ADR-014 | Submit-time field validation and keyboard-aware forms |

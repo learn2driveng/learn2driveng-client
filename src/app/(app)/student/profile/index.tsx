@@ -6,7 +6,7 @@ import { Text, View } from "react-native";
 import { ThemeSelector } from "@/components/common/theme-selector";
 import { useSurfaceStyles } from "@/components/common/surface";
 import { DashboardScreen, SettingsRow } from "@/components/dashboard";
-import { useLogout } from "@/features/auth";
+import { DeleteAccountSection, useLogout } from "@/features/auth";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { fetchMyProfile } from "@/lib/api/users";
 import { userDisplayName, userInitials } from "@/lib/learner/map-api";
@@ -169,6 +169,7 @@ export default function StudentProfileScreen() {
           onPress={() => void logout()}
         />
       </View>
+      <DeleteAccountSection />
     </DashboardScreen>
   );
 }

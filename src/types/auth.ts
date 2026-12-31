@@ -55,6 +55,25 @@ export interface AuthSessionResponse {
   refreshToken: string | null;
 }
 
+export interface MfaChallenge {
+  status: "mfa_required";
+  mfaToken: string;
+  email: string;
+}
+
+export interface EmailVerificationRequired {
+  status: "email_verification_required";
+  email: string;
+}
+
+export type PasswordSignInResult = MfaChallenge | EmailVerificationRequired;
+
+export type EmailVerificationResult =
+  | MfaChallenge
+  | ({
+      status: "authenticated";
+    } & AuthSessionResponse);
+
 export interface GoogleRegistrationProfile {
   email: string;
   firstName: string;

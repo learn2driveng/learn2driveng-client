@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -10,8 +10,10 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
 import { ContentEmptyState } from "@/components/common/content-empty-state";
+import { FormFieldError } from "@/components/common/form-field-error";
 import {
   DashboardPageHeader,
   DashboardScreen,
@@ -24,6 +26,8 @@ import {
 import { TimetableTimeField } from "@/components/dashboard/timetable-time-field";
 import { fontFamily } from "@/constants/fonts";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
+import { requiredText, type FieldErrors } from "@/lib/forms/field-errors";
 import { useSafeBack } from "@/lib/navigation/use-safe-back";
 import {
   fetchRecurringTrainingSchedules,
@@ -49,18 +53,85 @@ const days = [
   { value: 7, label: "Sun" },
 ];
 
+type TimetableField =
+  | "title"
+  | "weekdays"
+  | "startTime"
+  | "endTime"
+  | "startsOn"
+  | "endsOn"
+  | "capacity"
+  | "instructorId"
+  | "packageIds";
+
+function validateTimetable(values: {
+  title: string;
+  weekdays: number[];
+  startTime: string;
+  endTime: string;
+  startsOn: string;
+  endsOn: string;
+  capacity: string;
+  instructorId: string;
+  packageIds: string[];
+}): FieldErrors<TimetableField> {
+  const errors: FieldErrors<TimetableField> = {};
+  const titleError = requiredText(
+    values.title,
+    "Enter the timetable name.",
+    2,
+    "Enter a timetable name with at least 2 characters.",
+  );
+  if (titleError) errors.title = titleError;
+  if (values.weekdays.length === 0) {
+    errors.weekdays = "Select at least one weekday.";
+  }
+  const durationMinutes = durationBetweenTimes(values.startTime, values.endTime);
+  if (
+    durationMinutes === null ||
+    durationMinutes < 15 ||
+    durationMinutes > 480
+  ) {
+    errors.endTime = "End time must be 15 minutes to 8 hours after start time.";
+  }
+  if (!isTimetableDateKey(values.startsOn)) {
+    errors.startsOn = "Select a valid start date.";
+  }
+  if (values.endsOn) {
+    if (!isTimetableDateKey(values.endsOn)) {
+      errors.endsOn = "Select a valid end date.";
+    } else if (values.endsOn < values.startsOn) {
+      errors.endsOn = "End date must be on or after the start date.";
+    }
+  }
+  if (!values.capacity.trim()) {
+    errors.capacity = "Enter the capacity needed.";
+  } else if (!(Number(values.capacity) > 0)) {
+    errors.capacity = "Enter a capacity greater than 0.";
+  }
+  if (!values.instructorId) {
+    errors.instructorId = "Choose an instructor.";
+  }
+  if (values.packageIds.length === 0) {
+    errors.packageIds = "Choose at least one package.";
+  }
+  return errors;
+}
+
 function Field({
   label,
   value,
   onChangeText,
   placeholder,
   number = false,
+  error,
 }: {
   label: string;
   value: string;
   onChangeText: (value: string) => void;
   placeholder: string;
   number?: boolean;
+  error?: string | null;
 }) {
   const { colors } = useAppTheme();
   return (
@@ -81,11 +152,12 @@ function Field({
         className="h-14 rounded-2xl border px-4 text-[14px]"
         style={{
           color: colors.text,
-          borderColor: colors.border,
+          borderColor: error ? colors.error : colors.border,
           backgroundColor: colors.surface,
           fontFamily: fontFamily.figtreeMedium,
         }}
       />
+      <FormFieldError message={error} />
     </View>
   );
 }
@@ -161,29 +233,22 @@ export default function EditTimetableScreen() {
   const durationMinutes = durationBetweenTimes(startTime, endTime);
   const validDuration =
     durationMinutes !== null && durationMinutes >= 15 && durationMinutes <= 480;
-  const canSave = useMemo(
-    () =>
-      title.trim().length >= 2 &&
-      weekdays.length > 0 &&
-      !!instructorId &&
-      packageIds.length > 0 &&
-      validDuration &&
-      Number(capacity) > 0 &&
-      isTimetableDateKey(startsOn) &&
-      (!endsOn || (isTimetableDateKey(endsOn) && endsOn >= startsOn)),
-    [
-      title,
-      weekdays.length,
-      instructorId,
-      packageIds.length,
-      validDuration,
-      capacity,
-      startsOn,
-      endsOn,
-    ],
-  );
+  const { applyValidation, fieldErrors, hasSubmitted, refreshValidation } =
+    useSubmitValidation(validateTimetable);
+  const currentValues = {
+    title,
+    weekdays,
+    startTime,
+    endTime,
+    startsOn,
+    endsOn,
+    capacity,
+    instructorId,
+    packageIds,
+  };
   const save = async () => {
-    if (!item || !canSave || saving || durationMinutes === null) return;
+    if (!item || saving) return;
+    if (!applyValidation(currentValues) || durationMinutes === null) return;
     setSaving(true);
     setError(null);
     try {
@@ -238,7 +303,9 @@ export default function EditTimetableScreen() {
     label: string,
     value: string,
     type: "instructor" | "vehicle" | "package",
+    fieldError?: string | null,
   ) => (
+    <View>
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${label}: ${value}`}
@@ -250,7 +317,7 @@ export default function EditTimetableScreen() {
       style={{
         minHeight: 58,
         backgroundColor: colors.surface,
-        borderColor: colors.border,
+        borderColor: fieldError ? colors.error : colors.border,
       }}
     >
       <Text
@@ -275,6 +342,8 @@ export default function EditTimetableScreen() {
         color={colors.textSubtle}
       />
     </Pressable>
+    <FormFieldError message={fieldError} />
+    </View>
   );
   return (
     <DashboardScreen>
@@ -292,8 +361,12 @@ export default function EditTimetableScreen() {
         <Field
           label="Name"
           value={title}
-          onChangeText={setTitle}
+          onChangeText={(value) => {
+            setTitle(value);
+            refreshValidation({ ...currentValues, title: value });
+          }}
           placeholder="Timetable name"
+          error={fieldErrors.title}
         />
         <View>
           <Text
@@ -314,19 +387,23 @@ export default function EditTimetableScreen() {
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: selected }}
                   accessibilityLabel={day.label}
-                  onPress={() =>
-                    setWeekdays((current) =>
-                      selected
-                        ? current.filter((value) => value !== day.value)
-                        : [...current, day.value].sort(),
-                    )
-                  }
+                  onPress={() => {
+                    const next = selected
+                      ? weekdays.filter((value) => value !== day.value)
+                      : [...weekdays, day.value].sort();
+                    setWeekdays(next);
+                    refreshValidation({ ...currentValues, weekdays: next });
+                  }}
                   className="h-11 items-center justify-center rounded-full border px-4"
                   style={{
                     backgroundColor: selected
                       ? colors.verifiedSoft
                       : colors.surface,
-                    borderColor: selected ? colors.verified : colors.border,
+                    borderColor: fieldErrors.weekdays
+                      ? colors.error
+                      : selected
+                        ? colors.verified
+                        : colors.border,
                   }}
                 >
                   <Text
@@ -342,23 +419,33 @@ export default function EditTimetableScreen() {
               );
             })}
           </View>
+          <FormFieldError message={fieldErrors.weekdays} />
         </View>
         <View className="flex-row gap-3">
           <TimetableTimeField
             label="Start time"
             value={startTime}
-            onChange={setStartTime}
+            error={fieldErrors.startTime}
+            onChange={(value) => {
+              setStartTime(value);
+              refreshValidation({ ...currentValues, startTime: value });
+            }}
           />
           <TimetableTimeField
             label="End time"
             value={endTime}
-            onChange={setEndTime}
+            error={fieldErrors.endTime}
+            onChange={(value) => {
+              setEndTime(value);
+              refreshValidation({ ...currentValues, endTime: value });
+            }}
           />
         </View>
         <Text
           className="text-[12px]"
           style={{
-            color: validDuration ? colors.textMuted : colors.error,
+            color:
+              hasSubmitted && !validDuration ? colors.error : colors.textMuted,
             fontFamily: fontFamily.figtreeMedium,
           }}
         >
@@ -369,23 +456,38 @@ export default function EditTimetableScreen() {
         <Field
           label="Capacity needed"
           value={capacity}
-          onChangeText={setCapacity}
+          onChangeText={(value) => {
+            setCapacity(value);
+            refreshValidation({ ...currentValues, capacity: value });
+          }}
           placeholder="4"
           number
+          error={fieldErrors.capacity}
         />
         <TimetableDateField
           label="Starts on"
           value={startsOn}
+          error={fieldErrors.startsOn}
           onChange={(date) => {
             setStartsOn(date);
-            if (endsOn && endsOn < date) setEndsOn("");
+            const nextEndsOn = endsOn && endsOn < date ? "" : endsOn;
+            if (nextEndsOn !== endsOn) setEndsOn("");
+            refreshValidation({
+              ...currentValues,
+              startsOn: date,
+              endsOn: nextEndsOn,
+            });
           }}
         />
         <TimetableDateField
           label="Ends on"
           value={endsOn}
           minDate={startsOn}
-          onChange={setEndsOn}
+          error={fieldErrors.endsOn}
+          onChange={(value) => {
+            setEndsOn(value);
+            refreshValidation({ ...currentValues, endsOn: value });
+          }}
           optional
         />
         <View>
@@ -394,6 +496,7 @@ export default function EditTimetableScreen() {
             "Instructor",
             selectedInstructor?.name ?? "Choose instructor",
             "instructor",
+            fieldErrors.instructorId,
           )}
           {pickRow(
             "Training car",
@@ -411,6 +514,7 @@ export default function EditTimetableScreen() {
               ? `${packageIds.length} selected`
               : "Choose packages",
             "package",
+            fieldErrors.packageIds,
           )}
         </View>
         <View>
@@ -461,12 +565,12 @@ export default function EditTimetableScreen() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Save timetable"
-        accessibilityState={{ disabled: !canSave || saving }}
-        disabled={!canSave || saving}
+        accessibilityState={{ disabled: saving }}
+        disabled={saving}
         onPress={() => void save()}
         className="mt-5 h-14 items-center justify-center rounded-2xl"
         style={{
-          backgroundColor: canSave ? colors.primary : colors.surfaceStrong,
+          backgroundColor: saving ? colors.surfaceStrong : colors.primary,
         }}
       >
         {saving ? (
@@ -475,7 +579,7 @@ export default function EditTimetableScreen() {
           <Text
             className="text-[15px]"
             style={{
-              color: canSave ? colors.onPrimary : colors.textSubtle,
+              color: colors.onPrimary,
               fontFamily: fontFamily.figtreeBold,
             }}
           >
@@ -489,8 +593,9 @@ export default function EditTimetableScreen() {
         animationType="slide"
         onRequestClose={() => setPicker(null)}
       >
-        <View
+        <KeyboardAvoidingView
           className="flex-1 justify-end"
+          behavior="padding"
           style={{ backgroundColor: "rgba(4,19,32,0.55)" }}
         >
           <View
@@ -557,6 +662,10 @@ export default function EditTimetableScreen() {
                         accessibilityLabel={row.name}
                         onPress={() => {
                           setInstructorId(row.id);
+                          refreshValidation({
+                            ...currentValues,
+                            instructorId: row.id,
+                          });
                           setPicker(null);
                         }}
                         className="border-b py-4"
@@ -618,13 +727,16 @@ export default function EditTimetableScreen() {
                             accessibilityRole="checkbox"
                             accessibilityState={{ checked: selected }}
                             accessibilityLabel={row.name}
-                            onPress={() =>
-                              setPackageIds((current) =>
-                                selected
-                                  ? current.filter((id) => id !== row.id)
-                                  : [...current, row.id],
-                              )
-                            }
+                            onPress={() => {
+                              const next = selected
+                                ? packageIds.filter((id) => id !== row.id)
+                                : [...packageIds, row.id];
+                              setPackageIds(next);
+                              refreshValidation({
+                                ...currentValues,
+                                packageIds: next,
+                              });
+                            }}
                             className="flex-row items-center justify-between border-b py-4"
                             style={{ borderBottomColor: colors.border }}
                           >
@@ -670,7 +782,7 @@ export default function EditTimetableScreen() {
               </Pressable>
             ) : null}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </DashboardScreen>
   );

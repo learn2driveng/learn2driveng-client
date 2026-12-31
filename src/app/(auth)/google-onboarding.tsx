@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import {
@@ -10,13 +10,14 @@ import {
   AuthPrimaryButton,
   AuthScreen,
 } from "@/components/auth";
-import { destinationForRole } from "@/features/auth";
+import { FormFieldError } from "@/components/common/form-field-error";
+import { completeAuthenticatedSession } from "@/features/auth";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
 import { completeGoogleSignup } from "@/lib/api";
+import { isValidNigerianPhone } from "@/lib/auth/validation";
+import type { FieldErrors } from "@/lib/forms/field-errors";
 import { useSafeBack } from "@/lib/navigation/use-safe-back";
-import { hydrateLearnerOperations } from "@/lib/learner/hydrate-learner-operations";
-import { hydrateLearnerSessions } from "@/lib/learner/hydrate-learner-sessions";
-import { useAuthStore } from "@/store/auth.store";
 import { useGoogleAuthStore } from "@/store/google-auth.store";
 import type { ApiError } from "@/types";
 
@@ -39,7 +40,6 @@ export default function GoogleOnboardingScreen() {
   const { colors } = useAppTheme();
   const pendingSignup = useGoogleAuthStore((state) => state.pendingSignup);
   const clearSignup = useGoogleAuthStore((state) => state.clearSignup);
-  const authenticate = useAuthStore((state) => state.authenticate);
   const [firstName, setFirstName] = useState(
     pendingSignup?.profile.firstName ?? "",
   );
@@ -51,17 +51,45 @@ export default function GoogleOnboardingScreen() {
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const canSubmit = useMemo(
-    () =>
-      firstName.trim().length >= 2 &&
-      lastName.trim().length >= 2 &&
-      phone.trim().length >= 11 &&
-      Boolean(dateOfBirth) &&
-      acceptTerms &&
-      !isSubmitting,
-    [acceptTerms, dateOfBirth, firstName, isSubmitting, lastName, phone],
-  );
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation(
+      (values: {
+        firstName: string;
+        lastName: string;
+        phone: string;
+        dateOfBirth: string;
+        acceptTerms: boolean;
+      }) => {
+        const errors: FieldErrors<
+          "firstName" | "lastName" | "phone" | "dateOfBirth" | "acceptTerms"
+        > = {};
+        if (values.firstName.trim().length < 2) {
+          errors.firstName = "Enter your first name.";
+        }
+        if (values.lastName.trim().length < 2) {
+          errors.lastName = "Enter your last name.";
+        }
+        if (!values.phone.trim()) {
+          errors.phone = "Enter your phone number.";
+        } else if (!isValidNigerianPhone(values.phone)) {
+          errors.phone = "Enter a valid Nigerian phone number.";
+        }
+        if (!values.dateOfBirth) {
+          errors.dateOfBirth = "Select your date of birth.";
+        }
+        if (!values.acceptTerms) {
+          errors.acceptTerms = "Accept the Terms of Service and Privacy Policy.";
+        }
+        return errors;
+      },
+    );
+  const currentValues = {
+    firstName,
+    lastName,
+    phone,
+    dateOfBirth,
+    acceptTerms,
+  };
 
   if (!pendingSignup) {
     return (
@@ -102,7 +130,7 @@ export default function GoogleOnboardingScreen() {
   }
 
   const handleSubmit = async () => {
-    if (!canSubmit) return;
+    if (!applyValidation(currentValues) || isSubmitting) return;
 
     setError(null);
     setIsSubmitting(true);
@@ -116,17 +144,12 @@ export default function GoogleOnboardingScreen() {
         role: pendingSignup.role,
         acceptTerms: true,
       });
-      await authenticate(session);
-      if (session.user.role === "learner") {
-        await Promise.all([
-          hydrateLearnerOperations().catch(() => undefined),
-          hydrateLearnerSessions().catch(() => undefined),
-        ]);
-      }
-      clearSignup();
-      router.replace(
-        destinationForRole(session.user.role, pendingSignup.returnTo),
+      const destination = await completeAuthenticatedSession(
+        session,
+        pendingSignup.returnTo,
       );
+      clearSignup();
+      router.replace(destination);
     } catch (submissionError) {
       setError(getErrorMessage(submissionError));
     } finally {
@@ -221,7 +244,11 @@ export default function GoogleOnboardingScreen() {
               autoCapitalize="words"
               autoComplete="given-name"
               value={firstName}
-              onChangeText={setFirstName}
+              onChangeText={(value) => {
+                setFirstName(value);
+                refreshValidation({ ...currentValues, firstName: value });
+              }}
+              error={fieldErrors.firstName}
             />
           </View>
           <View className="flex-1">
@@ -231,7 +258,11 @@ export default function GoogleOnboardingScreen() {
               autoCapitalize="words"
               autoComplete="family-name"
               value={lastName}
-              onChangeText={setLastName}
+              onChangeText={(value) => {
+                setLastName(value);
+                refreshValidation({ ...currentValues, lastName: value });
+              }}
+              error={fieldErrors.lastName}
             />
           </View>
         </View>
@@ -242,24 +273,40 @@ export default function GoogleOnboardingScreen() {
           keyboardType="phone-pad"
           placeholder="+234 801 234 5678"
           value={phone}
-          onChangeText={setPhone}
+          onChangeText={(value) => {
+            setPhone(value);
+            refreshValidation({ ...currentValues, phone: value });
+          }}
+          error={fieldErrors.phone}
         />
         <AuthDateOfBirthField
           value={dateOfBirth}
-          onChange={setDateOfBirth}
+          error={fieldErrors.dateOfBirth}
+          onChange={(value) => {
+            setDateOfBirth(value);
+            refreshValidation({ ...currentValues, dateOfBirth: value });
+          }}
         />
       </View>
 
       <Pressable
         accessibilityRole="checkbox"
         accessibilityState={{ checked: acceptTerms }}
-        onPress={() => setAcceptTerms((accepted) => !accepted)}
+        onPress={() => {
+          const nextAccepted = !acceptTerms;
+          setAcceptTerms(nextAccepted);
+          refreshValidation({ ...currentValues, acceptTerms: nextAccepted });
+        }}
         className="mt-5 flex-row items-start active:opacity-70"
       >
         <View
           className="mt-0.5 h-5 w-5 items-center justify-center rounded-md border"
           style={{
-            borderColor: acceptTerms ? colors.primary : colors.border,
+            borderColor: fieldErrors.acceptTerms
+              ? colors.error
+              : acceptTerms
+                ? colors.primary
+                : colors.border,
             backgroundColor: acceptTerms ? colors.primary : colors.surface,
           }}
         >
@@ -278,6 +325,7 @@ export default function GoogleOnboardingScreen() {
           I agree to the Terms of Service and Privacy Policy.
         </Text>
       </Pressable>
+      <FormFieldError message={fieldErrors.acceptTerms} />
 
       {error ? (
         <View className="mt-4">
@@ -292,7 +340,7 @@ export default function GoogleOnboardingScreen() {
       <View className="mt-6">
         <AuthPrimaryButton
           label={isSubmitting ? "Creating account…" : "Complete setup"}
-          disabled={!canSubmit}
+          loading={isSubmitting}
           showArrow
           onPress={handleSubmit}
         />

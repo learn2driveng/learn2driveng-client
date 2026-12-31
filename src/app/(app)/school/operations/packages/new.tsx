@@ -1,14 +1,10 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { useState } from "react";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
+import { FormField } from "@/components/common/form-field";
+import { FormFieldError } from "@/components/common/form-field-error";
 import {
   DashboardPageHeader,
   DashboardScreen,
@@ -18,12 +14,74 @@ import { fontFamily } from "@/constants/fonts";
 import { borderRadius } from "@/constants/theme";
 import { formatTransmissionLabel } from "@/lib/school/format";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
 import { createSchoolPackage } from "@/lib/api";
+import { requiredText, type FieldErrors } from "@/lib/forms/field-errors";
 import { packageToSchoolPackage } from "@/lib/school/map-api";
 import { useSchoolOperationsStore } from "@/store/school-operations.store";
 import type { ApiError, VehicleTransmissionType } from "@/types";
 
 const transmissionOptions: VehicleTransmissionType[] = ["automatic", "manual"];
+
+type PackageField =
+  | "name"
+  | "description"
+  | "price"
+  | "numberOfLessons"
+  | "durationInDays"
+  | "eligibleTransmissions";
+
+function validatePackage(values: {
+  name: string;
+  description: string;
+  price: string;
+  numberOfLessons: string;
+  durationInDays: string;
+  eligibleTransmissions: VehicleTransmissionType[];
+}): FieldErrors<PackageField> {
+  const errors: FieldErrors<PackageField> = {};
+  const nameError = requiredText(
+    values.name,
+    "Enter the package name.",
+    2,
+    "Enter a package name with at least 2 characters.",
+  );
+  if (nameError) errors.name = nameError;
+  const descriptionError = requiredText(
+    values.description,
+    "Enter a package description.",
+    8,
+    "Enter a description with at least 8 characters.",
+  );
+  if (descriptionError) errors.description = descriptionError;
+
+  const parsedPrice = Number(values.price);
+  if (!values.price.trim()) {
+    errors.price = "Enter the package price.";
+  } else if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+    errors.price = "Enter a price greater than 0.";
+  }
+
+  const parsedLessons = Number(values.numberOfLessons);
+  if (!values.numberOfLessons.trim()) {
+    errors.numberOfLessons = "Enter the number of lessons.";
+  } else if (!Number.isInteger(parsedLessons) || parsedLessons <= 0) {
+    errors.numberOfLessons = "Enter a whole number of lessons greater than 0.";
+  }
+
+  const parsedDuration = Number(values.durationInDays);
+  if (!values.durationInDays.trim()) {
+    errors.durationInDays = "Enter the completion window in days.";
+  } else if (!Number.isInteger(parsedDuration) || parsedDuration <= 0) {
+    errors.durationInDays = "Enter a whole number of days greater than 0.";
+  }
+
+  if (values.eligibleTransmissions.length === 0) {
+    errors.eligibleTransmissions = "Select at least one car type.";
+  }
+
+  return errors;
+}
 
 export default function NewSchoolPackageScreen() {
   const router = useRouter();
@@ -41,42 +99,29 @@ export default function NewSchoolPackageScreen() {
   >(["automatic", "manual"]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation(validatePackage);
 
-  const canSavePackage = useMemo(() => {
-    const parsedPrice = Number(price);
-    const parsedLessons = Number(numberOfLessons);
-    const parsedDuration = Number(durationInDays);
-
-    return (
-      name.trim().length >= 2 &&
-      description.trim().length >= 8 &&
-      Number.isFinite(parsedPrice) &&
-      parsedPrice > 0 &&
-      Number.isInteger(parsedLessons) &&
-      parsedLessons > 0 &&
-      Number.isInteger(parsedDuration) &&
-      parsedDuration > 0 &&
-      eligibleTransmissions.length > 0
-    );
-  }, [
-    description,
-    durationInDays,
-    eligibleTransmissions.length,
+  const currentValues = {
     name,
-    numberOfLessons,
+    description,
     price,
-  ]);
+    numberOfLessons,
+    durationInDays,
+    eligibleTransmissions,
+  };
 
   const toggleTransmission = (transmission: VehicleTransmissionType) => {
-    setEligibleTransmissions((current) =>
-      current.includes(transmission)
-        ? current.filter((item) => item !== transmission)
-        : [...current, transmission],
-    );
+    const next = eligibleTransmissions.includes(transmission)
+      ? eligibleTransmissions.filter((item) => item !== transmission)
+      : [...eligibleTransmissions, transmission];
+    setEligibleTransmissions(next);
+    refreshValidation({ ...currentValues, eligibleTransmissions: next });
   };
 
   const savePackage = async () => {
-    if (!canSavePackage || isSubmitting) return;
+    if (isSubmitting) return;
+    if (!applyValidation(currentValues)) return;
 
     setSubmitError(null);
     setIsSubmitting(true);
@@ -103,49 +148,6 @@ export default function NewSchoolPackageScreen() {
     }
   };
 
-  const fields = [
-    {
-      label: "Package name",
-      value: name,
-      onChangeText: setName,
-      placeholder: "e.g. City Confidence",
-      keyboardType: "default" as const,
-      multiline: false,
-    },
-    {
-      label: "Description",
-      value: description,
-      onChangeText: setDescription,
-      placeholder: "What learners get from this package",
-      keyboardType: "default" as const,
-      multiline: true,
-    },
-    {
-      label: "Price (₦)",
-      value: price,
-      onChangeText: setPrice,
-      placeholder: "45000",
-      keyboardType: "number-pad" as const,
-      multiline: false,
-    },
-    {
-      label: "Number of lessons",
-      value: numberOfLessons,
-      onChangeText: setNumberOfLessons,
-      placeholder: "6",
-      keyboardType: "number-pad" as const,
-      multiline: false,
-    },
-    {
-      label: "Completion window (days)",
-      value: durationInDays,
-      onChangeText: setDurationInDays,
-      placeholder: "21",
-      keyboardType: "number-pad" as const,
-      multiline: false,
-    },
-  ];
-
   return (
     <DashboardScreen>
       <DashboardPageHeader title="Add package" />
@@ -167,36 +169,65 @@ export default function NewSchoolPackageScreen() {
         className="mt-4 gap-5 rounded-3xl border p-4"
         style={{ backgroundColor: colors.surface, borderColor: colors.border }}
       >
-        {fields.map((field) => (
-          <View key={field.label}>
-            <Text
-              className="mb-2 text-[11px] uppercase tracking-[1.4px]"
-              style={{
-                color: colors.textSubtle,
-                fontFamily: fontFamily.figtreeBold,
-              }}
-            >
-              {field.label}
-            </Text>
-            <TextInput
-              accessibilityLabel={field.label}
-              value={field.value}
-              onChangeText={field.onChangeText}
-              placeholder={field.placeholder}
-              placeholderTextColor={colors.textSubtle}
-              keyboardType={field.keyboardType}
-              multiline={field.multiline}
-              className="min-h-[52px] rounded-2xl border px-4 py-3 text-[14px]"
-              style={{
-                color: colors.text,
-                borderColor: colors.border,
-                backgroundColor: colors.surfaceMuted,
-                fontFamily: fontFamily.figtree,
-                textAlignVertical: field.multiline ? "top" : "center",
-              }}
-            />
-          </View>
-        ))}
+        <FormField
+          label="Package name"
+          value={name}
+          placeholder="e.g. City Confidence"
+          error={fieldErrors.name}
+          backgroundColor={colors.surfaceMuted}
+          onChangeText={(value) => {
+            setName(value);
+            refreshValidation({ ...currentValues, name: value });
+          }}
+        />
+        <FormField
+          label="Description"
+          value={description}
+          placeholder="What learners get from this package"
+          multiline
+          error={fieldErrors.description}
+          backgroundColor={colors.surfaceMuted}
+          onChangeText={(value) => {
+            setDescription(value);
+            refreshValidation({ ...currentValues, description: value });
+          }}
+        />
+        <FormField
+          label="Price (₦)"
+          value={price}
+          placeholder="45000"
+          keyboardType="number-pad"
+          error={fieldErrors.price}
+          backgroundColor={colors.surfaceMuted}
+          onChangeText={(value) => {
+            setPrice(value);
+            refreshValidation({ ...currentValues, price: value });
+          }}
+        />
+        <FormField
+          label="Number of lessons"
+          value={numberOfLessons}
+          placeholder="6"
+          keyboardType="number-pad"
+          error={fieldErrors.numberOfLessons}
+          backgroundColor={colors.surfaceMuted}
+          onChangeText={(value) => {
+            setNumberOfLessons(value);
+            refreshValidation({ ...currentValues, numberOfLessons: value });
+          }}
+        />
+        <FormField
+          label="Completion window (days)"
+          value={durationInDays}
+          placeholder="21"
+          keyboardType="number-pad"
+          error={fieldErrors.durationInDays}
+          backgroundColor={colors.surfaceMuted}
+          onChangeText={(value) => {
+            setDurationInDays(value);
+            refreshValidation({ ...currentValues, durationInDays: value });
+          }}
+        />
 
         <View>
           <Text
@@ -221,7 +252,11 @@ export default function NewSchoolPackageScreen() {
                   className="h-14 flex-1 flex-row items-center gap-2 rounded-2xl border px-4 active:opacity-75"
                   style={{
                     backgroundColor: selected ? colors.primary : colors.surface,
-                    borderColor: selected ? colors.primary : colors.border,
+                    borderColor: fieldErrors.eligibleTransmissions
+                      ? colors.error
+                      : selected
+                        ? colors.primary
+                        : colors.border,
                   }}
                 >
                   <MaterialCommunityIcons
@@ -244,20 +279,18 @@ export default function NewSchoolPackageScreen() {
               );
             })}
           </View>
+          <FormFieldError message={fieldErrors.eligibleTransmissions} />
         </View>
       </View>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled: !canSavePackage || isSubmitting }}
-        disabled={!canSavePackage || isSubmitting}
-        onPress={savePackage}
+        accessibilityState={{ disabled: isSubmitting }}
+        disabled={isSubmitting}
+        onPress={() => void savePackage()}
         className="mt-8 h-14 flex-row items-center justify-center gap-2 rounded-full active:opacity-80"
         style={{
-          backgroundColor:
-            canSavePackage && !isSubmitting
-              ? colors.primary
-              : colors.surfaceStrong,
+          backgroundColor: isSubmitting ? colors.surfaceStrong : colors.primary,
           borderRadius: borderRadius.button,
         }}
       >
@@ -268,7 +301,7 @@ export default function NewSchoolPackageScreen() {
             <Text
               className="text-[15px]"
               style={{
-                color: canSavePackage ? colors.onPrimary : colors.textSubtle,
+                color: colors.onPrimary,
                 fontFamily: fontFamily.figtreeBold,
               }}
             >
@@ -277,7 +310,7 @@ export default function NewSchoolPackageScreen() {
             <MaterialCommunityIcons
               name="check"
               size={20}
-              color={canSavePackage ? colors.onPrimary : colors.textSubtle}
+              color={colors.onPrimary}
             />
           </>
         )}

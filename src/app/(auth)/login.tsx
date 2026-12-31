@@ -11,16 +11,14 @@ import {
   AuthPrimaryButton,
   AuthScreen,
 } from "@/components/auth";
-import { destinationForRole, useGoogleAuth } from "@/features/auth";
+import { useGoogleAuth } from "@/features/auth";
 import { useAppTheme } from "@/hooks/use-app-theme";
-import { linkGoogleAccount, signInWithPassword } from "@/lib/api";
-import { hydrateInstructorOperations } from "@/lib/instructor/hydrate-instructor-operations";
-import { hydrateSchoolOperations } from "@/lib/school/hydrate-school-operations";
-import { hydrateLearnerOperations } from "@/lib/learner/hydrate-learner-operations";
-import { hydrateLearnerSessions } from "@/lib/learner/hydrate-learner-sessions";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
+import { signInWithPassword } from "@/lib/api";
 import { isValidEmail } from "@/lib/auth/validation";
-import { useAuthStore } from "@/store/auth.store";
+import type { FieldErrors } from "@/lib/forms/field-errors";
 import { useGoogleAuthStore } from "@/store/google-auth.store";
+import { useMfaStore } from "@/store/mfa.store";
 import type { ApiError } from "@/types";
 
 export default function LoginScreen() {
@@ -29,9 +27,9 @@ export default function LoginScreen() {
     passwordReset?: string;
     returnTo?: string;
   }>();
-  const authenticate = useAuthStore((state) => state.authenticate);
   const pendingGoogleLink = useGoogleAuthStore((state) => state.pendingLink);
   const clearGoogleLink = useGoogleAuthStore((state) => state.clearLink);
+  const beginMfaChallenge = useMfaStore((state) => state.beginChallenge);
   const { colors } = useAppTheme();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -46,6 +44,19 @@ export default function LoginScreen() {
   );
   const googleLinkEmail = pendingGoogleLink?.profile.email;
   const signInIdentifier = googleLinkEmail ?? identifier.trim();
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation(
+      (values: { identifier: string; password: string }) => {
+        const errors: FieldErrors<"identifier" | "password"> = {};
+        if (!googleLinkEmail && !values.identifier.trim()) {
+          errors.identifier = "Enter your email or phone number.";
+        }
+        if (!values.password) {
+          errors.password = "Enter your password.";
+        }
+        return errors;
+      },
+    );
   const isCheckoutFlow =
     typeof returnTo === "string" && returnTo.startsWith("/checkout/");
   const verificationEmail =
@@ -58,41 +69,40 @@ export default function LoginScreen() {
           : null;
 
   const handleLogin = async () => {
+    if (
+      !applyValidation({
+        identifier: signInIdentifier,
+        password,
+      })
+    ) {
+      return;
+    }
+
     setLoginError(null);
     setIsLoggingIn(true);
 
     try {
-      const passwordSession = await signInWithPassword({
+      const result = await signInWithPassword({
         identifier: signInIdentifier,
         password,
       });
-      const session = pendingGoogleLink
-        ? await linkGoogleAccount(
-            pendingGoogleLink.linkToken,
-            passwordSession.accessToken,
-          )
-        : passwordSession;
-
-      await authenticate(session);
-      if (session.user.role === "driving_school") {
-        await hydrateSchoolOperations(
-          `${session.user.firstName} ${session.user.lastName}`.trim(),
-        );
-      } else if (session.user.role === "learner") {
-        await Promise.all([
-          hydrateLearnerOperations().catch(() => undefined),
-          hydrateLearnerSessions().catch(() => undefined),
-        ]);
-      } else if (session.user.role === "instructor") {
-        await hydrateInstructorOperations().catch(() => undefined);
+      if (result.status === "email_verification_required") {
+        router.push({
+          pathname: "/verify-email",
+          params: {
+            email: result.email,
+            ...(typeof returnTo === "string" ? { returnTo } : {}),
+          },
+        });
+        return;
       }
-      clearGoogleLink();
-      router.replace(
-        destinationForRole(
-          session.user.role,
-          returnTo ?? pendingGoogleLink?.returnTo,
-        ),
-      );
+      beginMfaChallenge({
+        ...result,
+        returnTo:
+          (typeof returnTo === "string" ? returnTo : undefined) ??
+          pendingGoogleLink?.returnTo,
+      });
+      router.push("/verify-mfa");
     } catch (error) {
       setLoginError(
         error &&
@@ -151,7 +161,6 @@ export default function LoginScreen() {
                 value={googleLinkEmail}
                 editable={false}
                 selectTextOnFocus={false}
-                error={loginError?.message}
               />
             ) : (
               <AuthField
@@ -164,8 +173,12 @@ export default function LoginScreen() {
                 onChangeText={(value) => {
                   setIdentifier(value);
                   setLoginError(null);
+                  refreshValidation({
+                    identifier: value,
+                    password,
+                  });
                 }}
-                error={loginError?.message}
+                error={fieldErrors.identifier}
               />
             )}
             {loginError?.code === "EMAIL_NOT_VERIFIED" && verificationEmail ? (
@@ -203,8 +216,13 @@ export default function LoginScreen() {
               onChangeText={(value) => {
                 setPassword(value);
                 setLoginError(null);
+                refreshValidation({
+                  identifier: signInIdentifier,
+                  password: value,
+                });
               }}
               onSubmitEditing={() => void handleLogin()}
+              error={fieldErrors.password}
             />
             <Pressable
               accessibilityRole="button"
@@ -238,11 +256,20 @@ export default function LoginScreen() {
                   : "LOGIN TO DASHBOARD"
             }
             showArrow
-            disabled={!signInIdentifier || !password}
             loading={isLoggingIn}
             onPress={() => void handleLogin()}
           />
         </View>
+
+        {loginError ? (
+          <View className="mt-4">
+            <AuthFeedback
+              tone="error"
+              message={loginError.message}
+              onDismiss={() => setLoginError(null)}
+            />
+          </View>
+        ) : null}
 
         {!pendingGoogleLink ? (
           <>

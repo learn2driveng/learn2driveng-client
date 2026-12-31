@@ -7,11 +7,11 @@ import {
   Image,
   Pressable,
   Text,
-  TextInput,
   View,
 } from "react-native";
 
 import { ContentEmptyState } from "@/components/common/content-empty-state";
+import { FormField } from "@/components/common/form-field";
 import { useToast } from "@/components/common/toast";
 import {
   DashboardPageHeader,
@@ -21,8 +21,10 @@ import {
 import { fontFamily } from "@/constants/fonts";
 import { borderRadius } from "@/constants/theme";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
 import { useSafeBack } from "@/lib/navigation/use-safe-back";
 import { updateSchoolVehicle } from "@/lib/api";
+import { requiredText, type FieldErrors } from "@/lib/forms/field-errors";
 import { formatTransmissionLabel } from "@/lib/school/format";
 import { vehicleToSchoolVehicle } from "@/lib/school/map-api";
 import { uploadVehiclePhoto } from "@/lib/school/upload-vehicle-photo";
@@ -35,6 +37,39 @@ type SelectedPhoto = {
   mimeType: string | null;
   size: number | null;
 };
+
+type VehicleEditField = "make" | "model" | "year" | "plateNumber";
+
+function validateVehicleEdit(values: {
+  make: string;
+  model: string;
+  year: string;
+  plateNumber: string;
+}): FieldErrors<VehicleEditField> {
+  const errors: FieldErrors<VehicleEditField> = {};
+  const makeError = requiredText(
+    values.make,
+    "Enter the vehicle make.",
+    2,
+    "Enter a make with at least 2 characters.",
+  );
+  if (makeError) errors.make = makeError;
+  const modelError = requiredText(values.model, "Enter the vehicle model.");
+  if (modelError) errors.model = modelError;
+  if (!values.year.trim()) {
+    errors.year = "Enter the vehicle year.";
+  } else if (!Number.isFinite(Number(values.year)) || Number(values.year) < 1980) {
+    errors.year = "Enter a year of 1980 or later.";
+  }
+  const plateError = requiredText(
+    values.plateNumber,
+    "Enter the plate number.",
+    3,
+    "Enter a plate number with at least 3 characters.",
+  );
+  if (plateError) errors.plateNumber = plateError;
+  return errors;
+}
 
 export default function EditVehicleScreen() {
   const goBack = useSafeBack("/school/operations/vehicles");
@@ -59,6 +94,8 @@ export default function EditVehicleScreen() {
   const [photo, setPhoto] = useState<SelectedPhoto | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation(validateVehicleEdit);
 
   if (!vehicle) {
     return (
@@ -75,11 +112,7 @@ export default function EditVehicleScreen() {
     );
   }
 
-  const canSave =
-    make.trim().length >= 2 &&
-    model.trim().length >= 1 &&
-    Number(year) >= 1980 &&
-    plateNumber.trim().length >= 3;
+  const currentValues = { make, model, year, plateNumber };
 
   const choosePhoto = async (source: "camera" | "library") => {
     setError(null);
@@ -126,7 +159,8 @@ export default function EditVehicleScreen() {
   };
 
   const save = async () => {
-    if (!canSave || isSaving) return;
+    if (isSaving) return;
+    if (!applyValidation(currentValues)) return;
     setError(null);
     setIsSaving(true);
 
@@ -163,49 +197,6 @@ export default function EditVehicleScreen() {
       setIsSaving(false);
     }
   };
-
-  const fields = [
-    {
-      label: "Make",
-      value: make,
-      onChangeText: setMake,
-      placeholder: "e.g. Toyota",
-      keyboardType: "default" as const,
-      autoCapitalize: "words" as const,
-    },
-    {
-      label: "Model",
-      value: model,
-      onChangeText: setModel,
-      placeholder: "e.g. Corolla",
-      keyboardType: "default" as const,
-      autoCapitalize: "words" as const,
-    },
-    {
-      label: "Year",
-      value: year,
-      onChangeText: setYear,
-      placeholder: "e.g. 2020",
-      keyboardType: "number-pad" as const,
-      autoCapitalize: "none" as const,
-    },
-    {
-      label: "Plate number",
-      value: plateNumber,
-      onChangeText: (value: string) => setPlateNumber(value.toUpperCase()),
-      placeholder: "e.g. ABJ-000-AAA",
-      keyboardType: "default" as const,
-      autoCapitalize: "characters" as const,
-    },
-    {
-      label: "Colour",
-      value: color,
-      onChangeText: setColor,
-      placeholder: "e.g. Silver",
-      keyboardType: "default" as const,
-      autoCapitalize: "words" as const,
-    },
-  ];
 
   return (
     <DashboardScreen>
@@ -292,35 +283,59 @@ export default function EditVehicleScreen() {
       <View className="mt-8">
         <SectionHeader title="Vehicle details" />
         <View className="mt-4 gap-5">
-          {fields.map((field) => (
-            <View key={field.label}>
-              <Text
-                className="mb-2 text-[11px] uppercase tracking-[1.2px]"
-                style={{
-                  color: colors.textSubtle,
-                  fontFamily: fontFamily.figtreeBold,
-                }}
-              >
-                {field.label}
-              </Text>
-              <TextInput
-                accessibilityLabel={field.label}
-                value={field.value}
-                onChangeText={field.onChangeText}
-                placeholder={field.placeholder}
-                placeholderTextColor={colors.textFaint}
-                keyboardType={field.keyboardType}
-                autoCapitalize={field.autoCapitalize}
-                className="h-14 rounded-2xl border px-4 text-[15px]"
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.text,
-                  fontFamily: fontFamily.figtreeMedium,
-                }}
-              />
-            </View>
-          ))}
+          <FormField
+            label="Make"
+            value={make}
+            placeholder="e.g. Toyota"
+            autoCapitalize="words"
+            error={fieldErrors.make}
+            onChangeText={(value) => {
+              setMake(value);
+              refreshValidation({ ...currentValues, make: value });
+            }}
+          />
+          <FormField
+            label="Model"
+            value={model}
+            placeholder="e.g. Corolla"
+            autoCapitalize="words"
+            error={fieldErrors.model}
+            onChangeText={(value) => {
+              setModel(value);
+              refreshValidation({ ...currentValues, model: value });
+            }}
+          />
+          <FormField
+            label="Year"
+            value={year}
+            placeholder="e.g. 2020"
+            keyboardType="number-pad"
+            autoCapitalize="none"
+            error={fieldErrors.year}
+            onChangeText={(value) => {
+              setYear(value);
+              refreshValidation({ ...currentValues, year: value });
+            }}
+          />
+          <FormField
+            label="Plate number"
+            value={plateNumber}
+            placeholder="e.g. ABJ-000-AAA"
+            autoCapitalize="characters"
+            error={fieldErrors.plateNumber}
+            onChangeText={(value) => {
+              const next = value.toUpperCase();
+              setPlateNumber(next);
+              refreshValidation({ ...currentValues, plateNumber: next });
+            }}
+          />
+          <FormField
+            label="Colour"
+            value={color}
+            placeholder="e.g. Silver"
+            autoCapitalize="words"
+            onChangeText={setColor}
+          />
 
           <View>
             <Text
@@ -378,13 +393,12 @@ export default function EditVehicleScreen() {
 
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled: !canSave || isSaving }}
-        disabled={!canSave || isSaving}
+        accessibilityState={{ disabled: isSaving }}
+        disabled={isSaving}
         onPress={() => void save()}
         className="mt-8 h-14 flex-row items-center justify-center gap-2 rounded-full active:opacity-80"
         style={{
-          backgroundColor:
-            canSave && !isSaving ? colors.primary : colors.surfaceStrong,
+          backgroundColor: isSaving ? colors.surfaceStrong : colors.primary,
           borderRadius: borderRadius.button,
         }}
       >
@@ -395,12 +409,12 @@ export default function EditVehicleScreen() {
             <MaterialCommunityIcons
               name="content-save-outline"
               size={20}
-              color={canSave ? colors.onPrimary : colors.textSubtle}
+              color={colors.onPrimary}
             />
             <Text
               className="text-[15px]"
               style={{
-                color: canSave ? colors.onPrimary : colors.textSubtle,
+                color: colors.onPrimary,
                 fontFamily: fontFamily.figtreeBold,
               }}
             >

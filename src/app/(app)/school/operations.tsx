@@ -153,13 +153,28 @@ export default function SchoolOperationsScreen() {
           style={{ borderTopWidth: 1, borderTopColor: colors.contrastBorder }}
         >
           {[
-            [String(activeVehicles), "Cars"],
-            [String(activePackages), "Packages"],
-            [String(activeInstructors), "Instructors"],
-          ].map(([value, label], index) => (
-            <View
-              key={label}
-              className="flex-1 pt-4"
+            {
+              value: String(activeVehicles),
+              label: "Cars",
+              href: "/school/operations/vehicles" as const,
+            },
+            {
+              value: String(activePackages),
+              label: "Packages",
+              href: "/school/operations/packages" as const,
+            },
+            {
+              value: String(activeInstructors),
+              label: "Instructors",
+              href: "/school/instructors" as const,
+            },
+          ].map((item, index) => (
+            <Pressable
+              key={item.label}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.label}: ${item.value}`}
+              onPress={() => router.push(item.href)}
+              className="flex-1 pt-4 active:opacity-70"
               style={
                 index
                   ? {
@@ -177,7 +192,7 @@ export default function SchoolOperationsScreen() {
                   fontFamily: fontFamily.figtreeBold,
                 }}
               >
-                {value}
+                {item.value}
               </Text>
               <Text
                 className="mt-1 text-[11px]"
@@ -186,9 +201,9 @@ export default function SchoolOperationsScreen() {
                   fontFamily: fontFamily.figtreeMedium,
                 }}
               >
-                {label}
+                {item.label}
               </Text>
-            </View>
+            </Pressable>
           ))}
         </View>
       </HeroSurface>

@@ -10,11 +10,14 @@ import {
   type TextInputProps,
 } from "react-native";
 
+import { FormFieldError } from "@/components/common/form-field-error";
 import { HeroSurface, useSurfaceStyles } from "@/components/common/surface";
 import { DashboardPageHeader, DashboardScreen } from "@/components/dashboard";
 import { fontFamily } from "@/constants/fonts";
 import { assessmentAreaMeta } from "@/features/readiness-assessment";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
+import { requiredText, type FieldErrors } from "@/lib/forms/field-errors";
 import { useSchoolOperationsStore } from "@/store/school-operations.store";
 import { useReadinessAssessmentStore } from "@/store/readiness-assessment.store";
 import type { AssessmentQuestion, ReadinessArea, ReadinessAssessmentKind } from "@/types";
@@ -47,11 +50,72 @@ function emptyQuestion(): QuestionDraft {
   };
 }
 
+type DetailsField = "title" | "description";
+type QuestionField =
+  | "prompt"
+  | "optionA"
+  | "optionB"
+  | "optionC"
+  | "optionD"
+  | "correctOptionId"
+  | "explanation";
+
+function validateDetails(values: {
+  title: string;
+  description: string;
+}): FieldErrors<DetailsField> {
+  const errors: FieldErrors<DetailsField> = {};
+  const titleError = requiredText(
+    values.title,
+    "Enter an assessment title.",
+    4,
+    "Enter a title with at least 4 characters.",
+  );
+  if (titleError) errors.title = titleError;
+  const descriptionError = requiredText(
+    values.description,
+    "Enter a learning objective.",
+    12,
+    "Enter a learning objective with at least 12 characters.",
+  );
+  if (descriptionError) errors.description = descriptionError;
+  return errors;
+}
+
+function validateQuestion(values: QuestionDraft): FieldErrors<QuestionField> {
+  const errors: FieldErrors<QuestionField> = {};
+  const promptError = requiredText(
+    values.prompt,
+    "Enter the question prompt.",
+    6,
+    "Enter a prompt with at least 6 characters.",
+  );
+  if (promptError) errors.prompt = promptError;
+  const optionFields = ["optionA", "optionB", "optionC", "optionD"] as const;
+  optionFields.forEach((field, index) => {
+    if (!values.options[index].trim()) {
+      errors[field] = `Enter option ${optionIds[index].toUpperCase()}.`;
+    }
+  });
+  if (!values.correctOptionId) {
+    errors.correctOptionId = "Select the correct answer.";
+  }
+  const explanationError = requiredText(
+    values.explanation,
+    "Enter an answer explanation.",
+    8,
+    "Enter an explanation with at least 8 characters.",
+  );
+  if (explanationError) errors.explanation = explanationError;
+  return errors;
+}
+
 function BuilderField({
   label,
   multiline = false,
+  error,
   ...props
-}: TextInputProps & { label: string }) {
+}: TextInputProps & { label: string; error?: string | null }) {
   const { colors } = useAppTheme();
 
   return (
@@ -73,11 +137,12 @@ function BuilderField({
         }`}
         style={{
           backgroundColor: colors.surface,
-          borderColor: colors.border,
+          borderColor: error ? colors.error : colors.border,
           color: colors.text,
           fontFamily: fontFamily.figtreeMedium,
         }}
       />
+      <FormFieldError message={error} />
     </View>
   );
 }
@@ -102,27 +167,34 @@ export default function NewSchoolAssessmentScreen() {
     useState<QuestionDraft>(emptyQuestion);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [questionsError, setQuestionsError] = useState<string | null>(null);
+  const [questionAttempted, setQuestionAttempted] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const {
+    applyValidation: applyDetailsValidation,
+    fieldErrors: detailsErrors,
+    refreshValidation: refreshDetailsValidation,
+  } = useSubmitValidation(validateDetails);
+  const {
+    applyValidation: applyQuestionValidation,
+    fieldErrors: questionErrors,
+    refreshValidation: refreshQuestionValidation,
+  } = useSubmitValidation(validateQuestion);
+  const visibleQuestionErrors: FieldErrors<QuestionField> = questionAttempted
+    ? questionErrors
+    : {};
 
-  const detailComplete =
-    title.trim().length >= 4 && description.trim().length >= 12;
+  const minQuestions = kind === "final_mock" ? 10 : 2;
   const currentQuestionStarted =
     questionDraft.prompt.trim().length > 0 ||
-    questionDraft.options.some((option) => option.trim().length > 0);
+    questionDraft.options.some((option) => option.trim().length > 0) ||
+    questionDraft.explanation.trim().length > 0 ||
+    questionDraft.scenario.trim().length > 0 ||
+    questionDraft.correctOptionId !== null;
 
   const saveQuestion = () => {
-    const complete =
-      questionDraft.prompt.trim().length >= 6 &&
-      questionDraft.options.every((option) => option.trim().length >= 1) &&
-      questionDraft.correctOptionId !== null &&
-      questionDraft.explanation.trim().length >= 8;
-
-    if (!complete) {
-      setError(
-        "Add a clear prompt, four options, the correct answer, and a teaching explanation.",
-      );
-      return;
-    }
+    setQuestionAttempted(true);
+    if (!applyQuestionValidation(questionDraft)) return;
 
     const question: AssessmentQuestion = {
       id:
@@ -148,6 +220,8 @@ export default function NewSchoolAssessmentScreen() {
     setQuestionDraft(emptyQuestion());
     setEditingIndex(null);
     setError(null);
+    setQuestionsError(null);
+    setQuestionAttempted(false);
   };
 
   const editQuestion = (question: AssessmentQuestion, index: number) => {
@@ -165,10 +239,18 @@ export default function NewSchoolAssessmentScreen() {
     });
     setEditingIndex(index);
     setError(null);
+    setQuestionsError(null);
+    setQuestionAttempted(false);
   };
 
   const publishAssessment = async () => {
     if (publishing) return;
+    if (questions.length < minQuestions) {
+      setError(
+        `Add at least ${minQuestions} questions before publishing.`,
+      );
+      return;
+    }
     setPublishing(true);
     setError(null);
     try {
@@ -317,14 +399,22 @@ export default function NewSchoolAssessmentScreen() {
             <BuilderField
               label="Assessment title"
               value={title}
-              onChangeText={setTitle}
+              error={detailsErrors.title}
+              onChangeText={(value) => {
+                setTitle(value);
+                refreshDetailsValidation({ title: value, description });
+              }}
               placeholder="e.g. Junction decisions"
               maxLength={70}
             />
             <BuilderField
               label="Learning objective"
               value={description}
-              onChangeText={setDescription}
+              error={detailsErrors.description}
+              onChangeText={(value) => {
+                setDescription(value);
+                refreshDetailsValidation({ title, description: value });
+              }}
               placeholder="Describe what this assessment should verify"
               multiline
               maxLength={240}
@@ -469,20 +559,19 @@ export default function NewSchoolAssessmentScreen() {
 
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: !detailComplete }}
-            disabled={!detailComplete}
-            onPress={() => setStep("questions")}
+            onPress={() => {
+              if (!applyDetailsValidation({ title, description })) return;
+              setStep("questions");
+            }}
             className="mt-8 h-14 flex-row items-center justify-center gap-2 rounded-full active:opacity-80"
             style={{
-              backgroundColor: detailComplete
-                ? colors.primary
-                : colors.surfaceStrong,
+              backgroundColor: colors.primary,
             }}
           >
             <Text
               className="text-[14px]"
               style={{
-                color: detailComplete ? colors.onPrimary : colors.textSubtle,
+                color: colors.onPrimary,
                 fontFamily: fontFamily.figtreeBold,
               }}
             >
@@ -491,7 +580,7 @@ export default function NewSchoolAssessmentScreen() {
             <MaterialCommunityIcons
               name="arrow-right"
               size={19}
-              color={detailComplete ? colors.onPrimary : colors.textSubtle}
+              color={colors.onPrimary}
             />
           </Pressable>
         </>
@@ -609,6 +698,7 @@ export default function NewSchoolAssessmentScreen() {
                     setEditingIndex(null);
                     setQuestionDraft(emptyQuestion());
                     setError(null);
+                    setQuestionAttempted(false);
                   }}
                   className="min-h-10 justify-center px-2"
                 >
@@ -627,9 +717,12 @@ export default function NewSchoolAssessmentScreen() {
             <BuilderField
               label="Question prompt"
               value={questionDraft.prompt}
-              onChangeText={(value) =>
-                setQuestionDraft((current) => ({ ...current, prompt: value }))
-              }
+              error={visibleQuestionErrors.prompt}
+              onChangeText={(value) => {
+                const next = { ...questionDraft, prompt: value };
+                setQuestionDraft(next);
+                if (questionAttempted) refreshQuestionValidation(next);
+              }}
               placeholder="Ask for the safest or correct decision"
               multiline
               maxLength={220}
@@ -667,18 +760,24 @@ export default function NewSchoolAssessmentScreen() {
                         accessibilityRole="radio"
                         accessibilityLabel={`Mark option ${optionId.toUpperCase()} correct`}
                         accessibilityState={{ checked: correct }}
-                        onPress={() =>
-                          setQuestionDraft((current) => ({
-                            ...current,
+                        onPress={() => {
+                          const next = {
+                            ...questionDraft,
                             correctOptionId: optionId,
-                          }))
-                        }
+                          };
+                          setQuestionDraft(next);
+                          if (questionAttempted) refreshQuestionValidation(next);
+                        }}
                         className="h-10 w-10 items-center justify-center rounded-full border active:opacity-75"
                         style={{
                           backgroundColor: correct
                             ? colors.success
                             : colors.surfaceStrong,
-                          borderColor: correct ? colors.success : colors.border,
+                          borderColor: visibleQuestionErrors.correctOptionId
+                            ? colors.error
+                            : correct
+                              ? colors.success
+                              : colors.border,
                         }}
                       >
                         {correct ? (
@@ -702,21 +801,29 @@ export default function NewSchoolAssessmentScreen() {
                       <TextInput
                         accessibilityLabel={`Option ${optionId.toUpperCase()}`}
                         value={questionDraft.options[index]}
-                        onChangeText={(value) =>
-                          setQuestionDraft((current) => {
-                            const options = [
-                              ...current.options,
-                            ] as QuestionDraft["options"];
-                            options[index] = value;
-                            return { ...current, options };
-                          })
-                        }
+                        onChangeText={(value) => {
+                          const options = [
+                            ...questionDraft.options,
+                          ] as QuestionDraft["options"];
+                          options[index] = value;
+                          const next = { ...questionDraft, options };
+                          setQuestionDraft(next);
+                          if (questionAttempted) refreshQuestionValidation(next);
+                        }}
                         placeholder={`Option ${optionId.toUpperCase()}`}
                         placeholderTextColor={colors.textSubtle}
                         className="h-12 flex-1 rounded-2xl border px-4 text-[13px]"
                         style={{
                           backgroundColor: colors.surface,
-                          borderColor: correct ? colors.success : colors.border,
+                          borderColor: visibleQuestionErrors[
+                            (["optionA", "optionB", "optionC", "optionD"] as const)[
+                              index
+                            ]
+                          ]
+                            ? colors.error
+                            : correct
+                              ? colors.success
+                              : colors.border,
                           color: colors.text,
                           fontFamily: fontFamily.figtreeMedium,
                         }}
@@ -725,17 +832,30 @@ export default function NewSchoolAssessmentScreen() {
                   );
                 })}
               </View>
+              {optionIds.map((optionId, index) => (
+                <FormFieldError
+                  key={`${optionId}-error`}
+                  message={
+                    visibleQuestionErrors[
+                      (["optionA", "optionB", "optionC", "optionD"] as const)[
+                        index
+                      ]
+                    ]
+                  }
+                />
+              ))}
+              <FormFieldError message={visibleQuestionErrors.correctOptionId} />
             </View>
 
             <BuilderField
               label="Answer explanation"
               value={questionDraft.explanation}
-              onChangeText={(value) =>
-                setQuestionDraft((current) => ({
-                  ...current,
-                  explanation: value,
-                }))
-              }
+              error={visibleQuestionErrors.explanation}
+              onChangeText={(value) => {
+                const next = { ...questionDraft, explanation: value };
+                setQuestionDraft(next);
+                if (questionAttempted) refreshQuestionValidation(next);
+              }}
               placeholder="Explain why the selected answer is safest or correct"
               multiline
               maxLength={300}
@@ -805,26 +925,31 @@ export default function NewSchoolAssessmentScreen() {
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{
-                disabled: questions.length < (kind === "final_mock" ? 10 : 2) || currentQuestionStarted,
+              onPress={() => {
+                if (currentQuestionStarted) {
+                  setQuestionsError(
+                    "Save or clear the current question before reviewing.",
+                  );
+                  return;
+                }
+                if (questions.length < minQuestions) {
+                  setQuestionsError(
+                    `Add at least ${minQuestions} questions before reviewing.`,
+                  );
+                  return;
+                }
+                setQuestionsError(null);
+                setStep("review");
               }}
-              disabled={questions.length < (kind === "final_mock" ? 10 : 2) || currentQuestionStarted}
-              onPress={() => setStep("review")}
               className="h-14 flex-[1.6] items-center justify-center rounded-full active:opacity-80"
               style={{
-                backgroundColor:
-                  questions.length >= (kind === "final_mock" ? 10 : 2) && !currentQuestionStarted
-                    ? colors.primary
-                    : colors.surfaceStrong,
+                backgroundColor: colors.primary,
               }}
             >
               <Text
                 className="text-[13px]"
                 style={{
-                  color:
-                    questions.length >= (kind === "final_mock" ? 10 : 2) && !currentQuestionStarted
-                      ? colors.onPrimary
-                      : colors.textSubtle,
+                  color: colors.onPrimary,
                   fontFamily: fontFamily.figtreeBold,
                 }}
               >
@@ -832,6 +957,15 @@ export default function NewSchoolAssessmentScreen() {
               </Text>
             </Pressable>
           </View>
+          {questionsError ? (
+            <Text
+              accessibilityRole="alert"
+              className="mt-3 text-[12px] leading-5"
+              style={{ color: colors.error, fontFamily: fontFamily.figtreeMedium }}
+            >
+              {questionsError}
+            </Text>
+          ) : null}
         </>
       ) : null}
 

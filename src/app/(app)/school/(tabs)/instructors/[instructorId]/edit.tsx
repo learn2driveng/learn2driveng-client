@@ -1,18 +1,18 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
   Pressable,
   Text,
-  TextInput,
   View,
 } from "react-native";
 
 import { AuthDateOfBirthField } from "@/components/auth";
 import { ContentEmptyState } from "@/components/common/content-empty-state";
+import { FormField } from "@/components/common/form-field";
 import { useToast } from "@/components/common/toast";
 import {
   DashboardPageHeader,
@@ -22,12 +22,14 @@ import {
 import { fontFamily } from "@/constants/fonts";
 import { borderRadius } from "@/constants/theme";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useSubmitValidation } from "@/hooks/use-submit-validation";
 import { useSafeBack } from "@/lib/navigation/use-safe-back";
 import {
   fetchSchoolInstructor,
   updateSchoolInstructor,
 } from "@/lib/api";
 import { isValidEmail } from "@/lib/auth/validation";
+import { requiredText, type FieldErrors } from "@/lib/forms/field-errors";
 import { instructorUserToRosterItem } from "@/lib/school/map-api";
 import { uploadInstructorPhoto } from "@/lib/school/upload-instructor-photo";
 import { useSchoolOperationsStore } from "@/store/school-operations.store";
@@ -40,8 +42,53 @@ type SelectedPhoto = {
   size: number | null;
 };
 
+type InstructorField =
+  | "firstName"
+  | "lastName"
+  | "email"
+  | "phone"
+  | "dateOfBirth";
+
 function dateInputValue(value?: string) {
   return value ? value.slice(0, 10) : "";
+}
+
+function validateInstructor(values: {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  dateOfBirth: string;
+}): FieldErrors<InstructorField> {
+  const errors: FieldErrors<InstructorField> = {};
+  const firstNameError = requiredText(
+    values.firstName,
+    "Enter the instructor's first name.",
+    2,
+    "Enter a first name with at least 2 characters.",
+  );
+  if (firstNameError) errors.firstName = firstNameError;
+  const lastNameError = requiredText(
+    values.lastName,
+    "Enter the instructor's last name.",
+    2,
+    "Enter a last name with at least 2 characters.",
+  );
+  if (lastNameError) errors.lastName = lastNameError;
+  if (!values.email.trim()) {
+    errors.email = "Enter the instructor's email address.";
+  } else if (!isValidEmail(values.email)) {
+    errors.email = "Enter a valid email address.";
+  }
+  const phoneError = requiredText(
+    values.phone,
+    "Enter the instructor's phone number.",
+  );
+  if (phoneError) errors.phone = phoneError;
+  if (!values.dateOfBirth) {
+    errors.dateOfBirth = "Select the instructor's date of birth.";
+  }
+  return errors;
 }
 
 export default function EditInstructorScreen() {
@@ -67,6 +114,8 @@ export default function EditInstructorScreen() {
   const [loading, setLoading] = useState(Boolean(instructorId));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { applyValidation, fieldErrors, refreshValidation } =
+    useSubmitValidation(validateInstructor);
 
   useEffect(() => {
     if (!instructorId) return;
@@ -95,15 +144,7 @@ export default function EditInstructorScreen() {
     };
   }, [instructorId]);
 
-  const canSave = useMemo(
-    () =>
-      firstName.trim().length >= 2 &&
-      lastName.trim().length >= 2 &&
-      isValidEmail(email) &&
-      phone.trim().length >= 10 &&
-      Boolean(dateOfBirth),
-    [dateOfBirth, email, firstName, lastName, phone],
-  );
+  const currentValues = { firstName, lastName, email, phone, dateOfBirth };
 
   const choosePhoto = async (source: "camera" | "library") => {
     setError(null);
@@ -150,7 +191,8 @@ export default function EditInstructorScreen() {
   };
 
   const save = async () => {
-    if (!instructorId || !canSave || saving) return;
+    if (!instructorId || saving) return;
+    if (!applyValidation(currentValues)) return;
     setError(null);
     setSaving(true);
 
@@ -291,66 +333,56 @@ export default function EditInstructorScreen() {
           <View className="mt-8">
             <SectionHeader title="Instructor details" />
             <View className="mt-4 gap-5">
-              {[
-                {
-                  label: "First name",
-                  value: firstName,
-                  onChangeText: setFirstName,
-                  keyboardType: "default" as const,
-                  autoCapitalize: "words" as const,
-                },
-                {
-                  label: "Last name",
-                  value: lastName,
-                  onChangeText: setLastName,
-                  keyboardType: "default" as const,
-                  autoCapitalize: "words" as const,
-                },
-                {
-                  label: "Email",
-                  value: email,
-                  onChangeText: setEmail,
-                  keyboardType: "email-address" as const,
-                  autoCapitalize: "none" as const,
-                },
-                {
-                  label: "Phone",
-                  value: phone,
-                  onChangeText: setPhone,
-                  keyboardType: "phone-pad" as const,
-                  autoCapitalize: "none" as const,
-                },
-              ].map((field) => (
-                <View key={field.label}>
-                  <Text
-                    className="mb-2 text-[11px] uppercase tracking-[1.2px]"
-                    style={{
-                      color: colors.textSubtle,
-                      fontFamily: fontFamily.figtreeBold,
-                    }}
-                  >
-                    {field.label}
-                  </Text>
-                  <TextInput
-                    accessibilityLabel={field.label}
-                    value={field.value}
-                    onChangeText={field.onChangeText}
-                    keyboardType={field.keyboardType}
-                    autoCapitalize={field.autoCapitalize}
-                    className="h-14 rounded-2xl border px-4 text-[15px]"
-                    style={{
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      color: colors.text,
-                      fontFamily: fontFamily.figtreeMedium,
-                    }}
-                  />
-                </View>
-              ))}
+              <FormField
+                label="First name"
+                value={firstName}
+                autoCapitalize="words"
+                error={fieldErrors.firstName}
+                onChangeText={(value) => {
+                  setFirstName(value);
+                  refreshValidation({ ...currentValues, firstName: value });
+                }}
+              />
+              <FormField
+                label="Last name"
+                value={lastName}
+                autoCapitalize="words"
+                error={fieldErrors.lastName}
+                onChangeText={(value) => {
+                  setLastName(value);
+                  refreshValidation({ ...currentValues, lastName: value });
+                }}
+              />
+              <FormField
+                label="Email"
+                value={email}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                error={fieldErrors.email}
+                onChangeText={(value) => {
+                  setEmail(value);
+                  refreshValidation({ ...currentValues, email: value });
+                }}
+              />
+              <FormField
+                label="Phone"
+                value={phone}
+                keyboardType="phone-pad"
+                autoCapitalize="none"
+                error={fieldErrors.phone}
+                onChangeText={(value) => {
+                  setPhone(value);
+                  refreshValidation({ ...currentValues, phone: value });
+                }}
+              />
 
               <AuthDateOfBirthField
                 value={dateOfBirth}
-                onChange={setDateOfBirth}
+                error={fieldErrors.dateOfBirth}
+                onChange={(value) => {
+                  setDateOfBirth(value);
+                  refreshValidation({ ...currentValues, dateOfBirth: value });
+                }}
               />
             </View>
           </View>
@@ -369,13 +401,12 @@ export default function EditInstructorScreen() {
 
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: !canSave || saving }}
-            disabled={!canSave || saving}
+            accessibilityState={{ disabled: saving }}
+            disabled={saving}
             onPress={() => void save()}
             className="mt-8 h-14 flex-row items-center justify-center gap-2 rounded-full active:opacity-80"
             style={{
-              backgroundColor:
-                canSave && !saving ? colors.primary : colors.surfaceStrong,
+              backgroundColor: saving ? colors.surfaceStrong : colors.primary,
               borderRadius: borderRadius.button,
             }}
           >
@@ -386,12 +417,12 @@ export default function EditInstructorScreen() {
                 <MaterialCommunityIcons
                   name="content-save-outline"
                   size={20}
-                  color={canSave ? colors.onPrimary : colors.textSubtle}
+                  color={colors.onPrimary}
                 />
                 <Text
                   className="text-[15px]"
                   style={{
-                    color: canSave ? colors.onPrimary : colors.textSubtle,
+                    color: colors.onPrimary,
                     fontFamily: fontFamily.figtreeBold,
                   }}
                 >
